@@ -613,7 +613,7 @@
         </div>
         <div class="ov follow" id="followBadge" hidden><span>🎥 Mengikuti: <b id="followName"></b></span><button id="followStop">✕ Berhenti</button></div>
         <div class="ov sim"><div class="sim-title">SIMULASI OPERASIONAL</div><div id="simLines"></div></div>
-        <div class="ov hint">Seret: putar 360° · Scroll: zoom · Klik kanan + seret: geser · Klik rak: detail</div>
+        <div class="ov hint">Seret: putar 360° · Scroll: zoom · Klik kanan + seret: geser · Klik forklift / operator: ikuti kamera</div>
       </div>
     </div>
     <footer class="legend-foot">
@@ -861,10 +861,8 @@
   function render() { if (selected && view === 'side' && RACK_BY_ID[selected].kind === 'pallet') sideFront = RACK_BY_ID[selected].row; paintRacks(); renderPanel(); renderSide(); listeners.forEach(fn => fn()); }
   const drawer = $('#drawer');
   function renderPanel() {
-    const open = !!selected || !!query || !!zoneFilter;
-    drawer.classList.toggle('open', open);
-    if (selected) return renderDetail();
-    if (query || zoneFilter) return renderResults();
+    // panel detail lokasi dinonaktifkan (tidak dipakai): klik hanya menyorot lokasi
+    drawer.classList.remove('open');
     panel.innerHTML = '';
   }
   $('#drawerClose').addEventListener('click', () => {
@@ -1521,6 +1519,35 @@ function packages(parent, cx, y, cz, w, d, n, layerH, m) {   // 2x2 per lapis
   }
 }
 
+// Tag lokasi: palet = stiker di lantai depan palet; high rack = label bin di beam depan tiap tier
+function tagMesh(text, h) {
+  const { tex, ratio } = textTexture(text, { size: 40, color: '#0f172a', bg: '#ffffff', border: '#0f172a', weight: 800, font: 'JetBrains Mono', pad: 10 });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(h * ratio, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
+  labelSprites.push(m);
+  return m;
+}
+function locationTags(r, g, H) {
+  const out = [];
+  if (r.kind === 'pallet') {
+    const col = (parseInt(r.row.slice(4), 10) - 1) % 2;                   // kolom 0 menghadap barat, kolom 1 menghadap timur
+    const m = tagMesh(r.id, 7.5), side = col ? 1 : -1;
+    m.rotation.set(-Math.PI / 2, 0, side * -Math.PI / 2);
+    m.position.set(side * (r.w / 2 + 6), 0.7, 0);
+    g.add(m); out.push(m);
+    return out;
+  }
+  // sisi depan (menghadap aisle): J2A-07/J2A-10 barat, J2A-08 utara, J2A-09 selatan
+  const face = r.axis === 'z' ? 'west' : (r.row === 'J2A-08' ? 'north' : 'south');
+  const hw = r.w / 2 - 2.5, hd = r.h / 2 - 2.5;
+  for (let t = 0; t < r.levels; t++) {
+    const y = t * TIER_H + 6, m = tagMesh(r.id, 4.6);
+    if (face === 'west') { m.rotation.y = -Math.PI / 2; m.position.set(-hw - 1.45, y, 0); }
+    else if (face === 'north') { m.rotation.y = Math.PI; m.position.set(0, y, -hd - 1.45); }
+    else m.position.set(0, y, hd + 1.45);
+    g.add(m); out.push(m);
+  }
+  return out;
+}
 function buildRacks() {
   selMesh = new THREE.Mesh(GEO, new THREE.MeshBasicMaterial({ color: css('--accent'), transparent: true, opacity: 0.14, depthWrite: false }));
   selEdges = new THREE.LineSegments(new THREE.EdgesGeometry(GEO), new THREE.LineBasicMaterial({ color: css('--accent') }));
@@ -1574,8 +1601,8 @@ function buildRacks() {
     g.add(hit); hitboxes.push(hit);
     scene.add(g);
 
-    const label = sprite(r.id, g.position.x, H + 9, g.position.z, 9, { size: 40, color: '#0f172a', bg: '#ffffff', border: null, weight: 700, font: 'JetBrains Mono' }, 'rack');
-    racks3d[r.id] = { r, g, boxes, M, label, H, mats: Object.values(M) };
+    const labels = locationTags(r, g, H);
+    racks3d[r.id] = { r, g, boxes, M, labels, H, mats: Object.values(M) };
   }
 }
 
@@ -1617,10 +1644,10 @@ function update() {
   const filtering = G.filtering;
   for (const o of Object.values(racks3d)) {
     fillRack(o);
-    o.label.material.color.copy(colorOf(G.occColor(G.occ(o.r.id))));
+    const tint = colorOf(G.occColor(G.occ(o.r.id)));
     const dim = filtering && !G.rackMatches(o.r);
     for (const m of o.mats) { m.opacity = dim ? 0.12 : 1; m.depthWrite = !dim; }
-    o.label.material.opacity = dim ? 0.2 : 1;
+    for (const l of o.labels) { l.material.color.copy(tint); l.material.opacity = dim ? 0.2 : 1; }
   }
   const sel = G.selected && racks3d[G.selected];
   selMesh.visible = selEdges.visible = !!sel;
