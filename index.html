@@ -1454,12 +1454,16 @@ function buildStatic() {
   box(290, 1244, 76, 76, 4, liftPost, LH - 4);
   const liftGlass = mat('#9fb3c8', { transparent: true, opacity: 0.35, roughness: 0.2 });
   box(294, 1316, 68, 2, LH - 4, liftGlass); box(290, 1248, 2, 68, LH - 4, liftGlass); box(364, 1248, 2, 68, LH - 4, liftGlass);
-  box(294, 1250, 68, 64, 3, '#cbd5e1');                                              // lantai kereta lift
   box(294, 1250, 68, 2, 4, '#f59e0b', 0); box(294, 1244, 3, 4, 46, '#f59e0b'); box(359, 1244, 3, 4, 46, '#f59e0b'); box(294, 1244, 68, 4, 3, '#f59e0b', 46);
   box(392, 1262, 90, 36, 26, '#dbeafe');                                             // meja sortir KOL
   box(494, 1262, 90, 36, 26, '#fee2e2');                                             // meja sortir Return
-  for (const [x, z, w, d, h, c] of [[215, 990, 48, 38, 22, '#93c5fd'], [275, 990, 48, 38, 28, '#60a5fa'],
-    [215, 1040, 48, 38, 18, '#bfdbfe'], [420, 1080, 50, 40, 24, '#93c5fd']]) box(x, z, w, d, h, c);
+  // area transit: palet berisi kardus produk menunggu putaway
+  for (const [x, z, n] of [[198, 976, 12], [248, 976, 16], [198, 1024, 8], [248, 1024, 16], [198, 1072, 12],
+    [430, 1056, 12], [480, 1056, 16], [430, 1104, 8], [480, 1104, 12]]) {
+    const g = new THREE.Group(); g.position.set(x + 20, 0, z + 18); scene.add(g);
+    const top = pallet(g, 0, 0, 0, 40, 36, M('pal', '#1d4ed8', { roughness: 0.6 }), true);
+    packages(g, 0, top, 0, 38, 34, n, 7.6, pkgMat());
+  }
 
   // label area (seperti Stitch)
   sprite('STAGING INBOUND', 94, 62, 63, 22, { color: '#9a3412' });
@@ -1736,6 +1740,7 @@ function stepActor(a, dt) {
   switch (st.type) {
     case 'say': a.say = st.text; return next();
     case 'reset': st.show.forEach(o => { o.visible = true; }); st.hide.forEach(o => { o.visible = false; }); return next();
+    case 'lift': { const c = st.car.position, d = st.h - c.y, sp = 16 * dt; c.y = Math.abs(d) <= sp ? st.h : c.y + Math.sign(d) * sp; if (c.y === st.h) next(); return; }
     case 'load': a.obj.load.visible = st.on; if (st.drop) st.drop.visible = true; if (st.hide) st.hide.visible = false; return next();
     case 'wait': if (a.timer == null) a.timer = st.t; a.timer -= dt; if (a.timer <= 0) next(); return;
     case 'fork': { const d = st.h - a.obj.forkH, sp = 16 * dt; setFork(a.obj, Math.abs(d) <= sp ? st.h : a.obj.forkH + Math.sign(d) * sp); if (a.obj.forkH === st.h) next(); return; }
@@ -1824,6 +1829,24 @@ function buildActors() {
     { type: 'face', yaw: S }, { type: 'wait', t: 1 },
   ] });
 
+  // ---- Operator lift barang: area transit -> lift barang -> naik ke Produksi
+  const car = new THREE.Group(); car.position.set(328, 0, 1282); scene.add(car);           // kereta lift (bergerak naik/turun)
+  cbox(car, 0, 1.5, 0, 68, 3, 64, M('liftFloor', '#cbd5e1', { metalness: 0.3 }));
+  for (const [x, z, sx, sz] of [[-33, 0, 2, 64], [33, 0, 2, 64], [0, 31, 68, 2]]) cbox(car, x, 9, z, sx, 12, sz, M('liftRail', '#94a3b8', { metalness: 0.5 }));
+  const liftPal = new THREE.Group(); loadModel(liftPal, 0, 0); liftPal.position.set(0, 3, -6); liftPal.rotation.y = -Math.PI / 2; liftPal.visible = false; car.add(liftPal);
+  const lp = palletAt(330, 0, 1150);
+  const op2 = makeJackOperator(); op2.g.position.set(330, 0, 1150); op2.g.rotation.y = S; scene.add(op2.g); op2.load.visible = false;
+  sim.actors.push({ key: 'op2', obj: op2, speed: 26, i: 0, say: 'Siap di Area Transit', person: op2.person, script: [
+    { type: 'reset', show: [lp], hide: [liftPal] }, { type: 'face', yaw: S },
+    { type: 'say', text: 'Angkat palet produk di Area Transit' }, { type: 'wait', t: 1 }, { type: 'load', on: true, hide: lp },
+    { type: 'say', text: 'Tarik palet ke Lift Barang' }, { type: 'move', to: [330, 1205] }, { type: 'move', to: [328, 1210] }, { type: 'move', to: [328, 1276] },
+    { type: 'say', text: 'Turunkan palet di dalam lift' }, { type: 'wait', t: 0.8 }, { type: 'load', on: false, drop: liftPal },
+    { type: 'move', to: [328, 1208], reverse: true }, { type: 'say', text: 'Lift naik → lantai Produksi' }, { type: 'wait', t: 0.6 },
+    { type: 'lift', car, h: 96 }, { type: 'say', text: 'Palet diterima Produksi · lift turun' }, { type: 'wait', t: 1 },
+    { type: 'reset', show: [], hide: [liftPal] }, { type: 'lift', car, h: 0 },
+    { type: 'say', text: 'Kembali ke Area Transit' }, { type: 'move', to: [330, 1150] }, { type: 'wait', t: 1 },
+  ] });
+
   const screen = (x, y, z, w, h, rotY, color = '#38bdf8') => {
     const m = new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: color, emissiveIntensity: 0.6 });
     const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); s.position.set(x, y, z); s.rotation.y = rotY; scene.add(s); return m;
@@ -1871,7 +1894,7 @@ function buildActors() {
     const m = screen(x, 32, 139.9, 23, 13, Math.PI, i === 1 ? '#a78bfa' : '#38bdf8');
     sim.admins.push({ p: a, m, ph: i * 1.3 });
   });
-  sim.follow = { fk: fk.g, fk2: fk2.g, op: op.g, kol: kolP, ret: retP, adm: sim.admins[1].p };
+  sim.follow = { fk: fk.g, fk2: fk2.g, op: op.g, op2: op2.g, kol: kolP, ret: retP, adm: sim.admins[1].p };
   for (const [k, o] of Object.entries(sim.follow)) o.traverse(m => { m.userData.followKey = k; });
   sim.ready = true;
   renderSimPanel();
@@ -1899,7 +1922,7 @@ function updateFollow() {
 }
 
 const SIM_LINES = [
-  ['fk', '#f5b301', 'Forklift 1 · ruang atas'], ['fk2', '#d97706', 'Forklift 2 · ruang bawah'], ['op', '#dc2626', 'Operator hand pallet'],
+  ['fk', '#f5b301', 'Forklift 1 · ruang atas'], ['fk2', '#d97706', 'Forklift 2 · ruang bawah'], ['op', '#dc2626', 'Operator hand pallet'], ['op2', '#7c3aed', 'Operator Lift Barang → Produksi'],
   ['kol', '#2563eb', 'Meja KOL / Affiliate'], ['ret', '#b91c1c', 'Meja Return'], ['adm', '#0284c7', 'Admin Inventory (3 orang)'],
 ];
 let simPanelCache = '';
@@ -1908,7 +1931,7 @@ function renderSimPanel() {
   const kolTxt = ['Cek pesanan di PC', 'Packing barang ke kardus', 'Tutup kardus & label kirim'][sim.kolStage || 0];
   const retTxt = ['Buka kardus paket retur', 'Unboxing & cek kondisi barang', 'Pisahkan barang hasil cek'][sim.retStage || 0];
   const txt = {
-    fk: say('fk'), fk2: say('fk2'), op: say('op'),
+    fk: say('fk'), fk2: say('fk2'), op: say('op'), op2: say('op2'),
     kol: sim.playing ? kolTxt : 'Siap', ret: sim.playing ? retTxt : 'Siap',
     adm: sim.playing ? 'Input putaway, transit & retur · update stok' : 'Siap',
   };
