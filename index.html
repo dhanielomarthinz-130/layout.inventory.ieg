@@ -102,7 +102,8 @@
   .sim-head button{border:1px solid var(--line2);background:#f8fafc;color:#334155;border-radius:6px;width:24px;height:22px;font:700 14px/1 Inter,system-ui,sans-serif;cursor:pointer;padding:0}
   .sim-head button:hover{background:#e2e8f0}
   .ov.sim.min{width:auto}
-  .ov.sim.min #simLines{display:none}
+  .ov.sim.min #simLines,.ov.sim.min .sim-title{display:none}
+  .ov.sim.min{padding:6px}
   .sim-title{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:700}
   .ov.sim{pointer-events:auto;max-height:calc(100% - 24px);overflow:auto}
   .sl{display:flex;gap:8px;align-items:flex-start;cursor:pointer;border-radius:6px;padding:3px 5px;margin:0 -5px}
@@ -1470,8 +1471,8 @@ function buildStatic() {
   const liftGlass = mat('#9fb3c8', { transparent: true, opacity: 0.35, roughness: 0.2 });
   box(294, 1316, 68, 2, LH - 4, liftGlass); box(290, 1248, 2, 68, LH - 4, liftGlass); box(364, 1248, 2, 68, LH - 4, liftGlass);
   box(294, 1250, 68, 2, 4, '#f59e0b', 0); box(294, 1244, 3, 4, 46, '#f59e0b'); box(359, 1244, 3, 4, 46, '#f59e0b'); box(294, 1244, 68, 4, 3, '#f59e0b', 46);
-  box(392, 1262, 90, 36, 26, '#dbeafe');                                             // meja sortir KOL
-  box(494, 1262, 90, 36, 26, '#fee2e2');                                             // meja sortir Return
+  box(392, 1262, 90, 36, 18, '#d6d1c6');                                             // meja sortir KOL
+  box(494, 1262, 90, 36, 18, '#d6d1c6');                                             // meja sortir Return
   // area transit: palet berisi kardus produk menunggu putaway
   for (const [x, z, n] of [[198, 976, 12], [248, 976, 16], [198, 1024, 8], [248, 1024, 16], [198, 1072, 12],
     [430, 1056, 12], [480, 1056, 16], [430, 1104, 8], [480, 1104, 12]]) {
@@ -1709,29 +1710,143 @@ function loadModel(parent, x = 0, y = 0) {        // palet biru + 2x2x2 paket
   packages(g, 0, top, 0, 20, 20, 8, 7.5, pkgMat());
   parent.add(g); return g;
 }
-function makePerson({ vest = '#f97316', helmet = '#facc15', seated = false } = {}) {
-  const g = new THREE.Group();
-  const P = M('pants', '#1e293b'), S = M('skin', '#d6a06b'), V = M('vest' + vest, vest), H = M('helm' + helmet, helmet, { roughness: 0.4 }), B = M('boot', '#111827');
-  const legs = [], arms = [];
-  for (const z of [-2.2, 2.2]) {
+const PGEO = {};
+function pgeo(key, make) { return PGEO[key] || (PGEO[key] = make()); }
+function pmesh(parent, geo, m, x, y, z, sx = 1, sy = 1, sz = 1) {
+  const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
+  mesh.castShadow = true; parent.add(mesh); return mesh;
+}
+const SKIN = ['#c68a5a', '#b5794c', '#d9a477', '#9c6640'];
+let personNo = 0;
+// pekerja gudang: seragam kerja, rompi reflektif, helm proyek, sepatu safety
+function makePerson({ vest = '#f97316', helmet = '#facc15', seated = false, shirt = '#27344a', office = false } = {}) {
+  const g = new THREE.Group(), n = personNo++;
+  const cap = pgeo('cap', () => new THREE.CapsuleGeometry(1, 1.6, 6, 14));
+  const sph = pgeo('sph', () => new THREE.SphereGeometry(1, 18, 14));
+  const band = pgeo('band', () => new THREE.CylinderGeometry(1, 1, 1, 20, 1, true));
+  const Sh = M('shirt' + shirt, shirt, { roughness: 0.85 }), P = M('pants2', office ? '#3a3f4b' : '#232c3d', { roughness: 0.85 });
+  const S = M('skin' + n % 4, SKIN[n % 4], { roughness: 0.7 }), B = M('boot2', '#16181d', { roughness: 0.6 });
+  const Hair = M('hair', '#1b1714', { roughness: 0.9 });
+  const legs = [], arms = [], knees = [];
+  // panggul + kaki (paha, lutut, betis, sepatu)
+  pmesh(g, cap, P, 0, 14.6, 0, 1.9, 0.9, 3.4);
+  for (const z of [-1.8, 1.8]) {
     const hip = new THREE.Group(); hip.position.set(0, 14, z); g.add(hip);
-    cbox(hip, 0, -7, 0, 3.2, 14, 3.2, P); cbox(hip, 0.8, -13.3, 0, 4.6, 1.6, 3.4, B);
-    legs.push(hip);
+    pmesh(hip, cap, P, 0, -3.4, 0, 1.5, 1.95, 1.5);
+    const knee = new THREE.Group(); knee.position.set(0, -6.8, 0); hip.add(knee);
+    pmesh(knee, cap, P, 0, -3.1, 0, 1.25, 1.8, 1.25);
+    const shoe = pmesh(knee, sph, B, 0.9, -6.6, 0, 2.6, 1.0, 1.45); shoe.receiveShadow = true;
+    legs.push(hip); knees.push(knee);
   }
-  cbox(g, 0, 20, 0, 4.8, 12, 8.6, V);
-  cbox(g, 0, 17.5, 0, 4.9, 1.2, 8.7, M('refl', '#e5e7eb', { emissive: '#9ca3af', emissiveIntensity: 0.35 }));
-  for (const z of [-5.6, 5.6]) {
-    const sh = new THREE.Group(); sh.position.set(0, 25, z); g.add(sh);
-    cbox(sh, 0, -5, 0, 2.6, 10, 2.6, V); cbox(sh, 0, -10.6, 0, 2.2, 2.2, 2.2, S);
+  // badan: kemeja + rompi (tubuh atas di grup spine agar bisa membungkuk)
+  const sp = new THREE.Group(); sp.position.set(0, 15, 0); g.add(sp);
+  const hands = [];
+  pmesh(sp, band, M('belt', '#111317'), 0, 0.4, 0, 2.0, 1, 3.5);
+  pmesh(sp, cap, Sh, 0, 5.4, 0, 2.05, 3.0, 3.75);
+  if (vest && !office) {
+    const V = M('vest' + vest, vest, { roughness: 0.6 }), R = M('refl', '#e5e7eb', { emissive: '#9ca3af', emissiveIntensity: 0.35 });
+    pmesh(sp, cap, V, 0, 5.8, 0, 2.25, 2.6, 3.95);
+    for (const y of [3.6, 6.2]) pmesh(sp, band, R, 0, y, 0, 2.32, 0.75, 4.02);
+  }
+  if (office) pmesh(sp, band, M('collar' + shirt, shirt), 0, 10.6, 0, 1.5, 0.8, 2.2);
+  // lengan: bahu, lengan atas, bawah, tangan
+  for (const z of [-4.5, 4.5]) {
+    const sh = new THREE.Group(); sh.position.set(0, 9.6, z); sp.add(sh);
+    pmesh(sh, sph, Sh, 0, -0.3, 0, 1.4, 1.4, 1.4);
+    pmesh(sh, cap, Sh, 0, -2.9, 0, 1.1, 1.65, 1.1);
+    pmesh(sh, cap, office ? S : Sh, 0.25, -7.2, 0, 0.95, 1.6, 0.95);
+    hands.push(pmesh(sh, sph, S, 0.35, -10.1, 0, 0.8, 1.1, 0.6));
     arms.push(sh);
   }
-  const head = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), S); head.position.set(0, 29.6, 0); head.castShadow = true; g.add(head);
-  const hel = new THREE.Mesh(new THREE.SphereGeometry(3.6, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), H); hel.position.set(0, 30.4, 0); g.add(hel);
-  cbox(g, 2.2, 30.5, 0, 2.6, 0.5, 6.4, H);
-  if (seated) legs.forEach(l => { l.rotation.z = Math.PI / 2; });
-  g.userData = { legs, arms };
+  // leher + kepala
+  pmesh(sp, cap, S, 0, 11.6, 0, 1.0, 0.9, 1.0);
+  const head = new THREE.Group(); head.position.set(0, 14.6, 0); sp.add(head);
+  pmesh(head, sph, S, 0, 0, 0, 2.45, 2.9, 2.25);
+  pmesh(head, sph, S, 2.3, -0.3, 0, 0.4, 0.6, 0.4);                       // hidung
+  for (const z of [-0.9, 0.9]) pmesh(head, sph, M('eye', '#1a1a1a'), 2.08, 0.5, z, 0.25, 0.3, 0.25);
+  for (const z of [-2.2, 2.2]) pmesh(head, sph, S, -0.2, 0, z, 0.5, 0.8, 0.3);  // telinga
+  if (helmet && !office) {
+    const H = M('helm' + helmet, helmet, { roughness: 0.35 });
+    const dome = pgeo('dome', () => new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2));
+    pmesh(head, dome, H, -0.1, 1.0, 0, 2.85, 2.8, 2.65);
+    pmesh(head, pgeo('brim', () => new THREE.CylinderGeometry(1, 1, 1, 22)), H, 0.4, 1.0, 0, 3.4, 0.3, 3.0);
+    pmesh(head, pgeo('ridge', () => new THREE.BoxGeometry(1, 1, 1)), H, -0.1, 3.65, 0, 5.0, 0.5, 0.8);
+  } else {
+    pmesh(head, pgeo('dome', () => new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2)), Hair, -0.25, 0.9, 0, 2.6, 2.4, 2.45);
+    pmesh(head, sph, Hair, -0.8, 0.2, 0, 1.9, 2.4, 2.2);
+  }
+  if (seated) { legs.forEach(l => { l.rotation.z = Math.PI / 2; }); knees.forEach(k => { k.rotation.z = -Math.PI / 2; }); }
+  g.userData = { legs, arms, knees, spine: sp, head, hands };
   return g;
 }
+// ---- pose tubuh pekerja (keyframe halus) ----
+let _hv, _hv2;
+function handPos(p, i, out) { p.updateMatrixWorld(true); return p.userData.hands[i].getWorldPosition(out); }
+function handMid(p, out) { _hv = _hv || new THREE.Vector3(); handPos(p, 0, out); p.userData.hands[1].getWorldPosition(_hv); return out.add(_hv).multiplyScalar(0.5); }
+function kf(c, F) {
+  let i = 0; while (i < F.length - 2 && c >= F[i + 1][0]) i++;
+  const [c0, A] = F[i], [c1, B] = F[i + 1];
+  let k = Math.min(1, Math.max(0, (c - c0) / (c1 - c0))); k = k * k * (3 - 2 * k);
+  const o = {}; for (const key in A) o[key] = A[key] + ((B[key] ?? A[key]) - A[key]) * k; return o;
+}
+function crouch(p, c) { const u = p.userData; u.legs.forEach(l => { l.rotation.z = c; }); u.knees.forEach(k => { k.rotation.z = -2 * c; }); p.position.y = -13.6 * (1 - Math.cos(c)); }
+function applyPose(p, o, baseYaw) {
+  const u = p.userData;
+  if (o.sp != null) u.spine.rotation.z = o.sp;
+  if (o.a0 != null) u.arms[0].rotation.z = o.a0;
+  if (o.a1 != null) u.arms[1].rotation.z = o.a1;
+  if (o.hy != null) u.head.rotation.y = o.hy;
+  if (o.hp != null) u.head.rotation.z = o.hp;
+  if (o.cr != null) crouch(p, o.cr);
+  if (o.ry != null && baseYaw != null) p.rotation.y = baseYaw + o.ry;
+}
+const P0 = { ry: 0, sp: 0, a0: 0.1, a1: 0.1, cr: 0, hy: 0, hp: 0 };
+const pz = o => ({ ...P0, ...o });
+const KOL_KF = [
+  [0.00, pz({ ry: 0.5, sp: -0.12, a0: 1.2, a1: 1.2, hp: 0.05 })],
+  [0.26, pz({ ry: 0.5, sp: -0.12, a0: 1.2, a1: 1.2, hp: 0.05 })],
+  [0.32, pz({ ry: -0.45, sp: -0.4, a0: 0.4, a1: 1.35, hp: -0.45, hy: -0.15 })],
+  [0.37, pz({ ry: -0.45, sp: -0.45, a0: 0.4, a1: 1.4, hp: -0.5, hy: -0.15 })],
+  [0.47, pz({ ry: 0.05, sp: -0.6, a0: 0.9, a1: 1.3, hp: -0.55 })],
+  [0.54, pz({ ry: 0.05, sp: -0.65, a0: 1.0, a1: 1.25, hp: -0.6 })],
+  [0.62, pz({ ry: 0.05, sp: -0.55, a0: 1.2, a1: 1.2, hp: -0.55 })],
+  [0.78, pz({ ry: 0.05, sp: -0.55, a0: 1.2, a1: 1.2, hp: -0.55 })],
+  [0.86, pz({ ry: -0.25, sp: -0.4, a0: 1.1, a1: 1.0, hp: -0.4 })],
+  [0.93, pz({ ry: 0.2, sp: -0.15, a0: 0.3, a1: 0.3, hp: 0 })],
+  [1.00, pz({ ry: 0.5, sp: -0.12, a0: 1.2, a1: 1.2, hp: 0.05 })],
+];
+const RET_KF = [
+  [0.00, pz({ sp: -0.45, a0: 1.1, a1: 1.3, hp: -0.6 })],
+  [0.18, pz({ sp: -0.45, a0: 1.1, a1: 1.3, hp: -0.6 })],
+  [0.27, pz({ sp: -0.35, a0: 1.35, a1: 1.35, hp: -0.5 })],
+  [0.35, pz({ sp: -0.8, a0: 1.25, a1: 1.35, cr: 0.15, hp: -0.7 })],
+  [0.41, pz({ sp: -0.8, a0: 1.25, a1: 1.35, cr: 0.15, hp: -0.7 })],
+  [0.52, pz({ ry: 0.1, sp: -0.05, a0: 1.45, a1: 1.45, hp: 0.1 })],
+  [0.66, pz({ ry: -0.1, sp: -0.05, a0: 1.45, a1: 1.45, hp: 0.1, hy: 0.15 })],
+  [0.76, pz({ ry: -0.65, sp: -0.45, a0: 1.2, a1: 1.2, hp: -0.5 })],
+  [0.82, pz({ ry: -0.65, sp: -0.45, a0: 1.2, a1: 1.2, hp: -0.5 })],
+  [0.9, pz({ ry: -0.1, sp: -0.35, a0: 1.15, a1: 1.15, hp: -0.5 })],
+  [1.00, pz({ sp: -0.45, a0: 1.1, a1: 1.3, hp: -0.6 })],
+];
+const ARR_KF = [                                   // ry negatif = menghadap stok kardus
+  [0.00, pz({ ry: 0, a0: 0.2, a1: 0.2, hp: -0.2 })],
+  [0.08, pz({ ry: -1.3, a0: 0.4, a1: 0.4, hp: -0.3 })],
+  [0.16, pz({ ry: -1.3, sp: -0.55, a0: 1.0, a1: 1.0, cr: 0.5, hp: -0.4 })],
+  [0.22, pz({ ry: -1.3, sp: -0.55, a0: 1.0, a1: 1.0, cr: 0.5, hp: -0.4 })],
+  [0.34, pz({ ry: -1.2, sp: -0.1, a0: 1.0, a1: 1.0, hp: 0 })],
+  [0.48, pz({ ry: 0, sp: -0.05, a0: 1.3, a1: 1.3, hp: 0.1 })],
+  [0.6, pz({ ry: 0, sp: -0.25, a0: 1.6, a1: 1.6, hp: 0.2 })],
+  [0.7, pz({ ry: 0, sp: -0.1, a0: 0.8, a1: 0.8, hp: 0 })],
+  [0.85, pz({ ry: 0.1, a0: 0.25, a1: 0.25, hp: -0.15, hy: 0.3 })],
+  [1.00, pz({ ry: 0, a0: 0.2, a1: 0.2, hp: -0.2 })],
+];
+// pick / put kardus ke troli: jongkok-raih-angkat
+const PICK_KF = [
+  [0.00, pz({ sp: -0.1, a0: 1.0, a1: 1.0 })],
+  [0.35, pz({ sp: -0.6, a0: 1.35, a1: 1.35, cr: 0.35, hp: -0.3 })],
+  [0.55, pz({ sp: -0.6, a0: 1.35, a1: 1.35, cr: 0.35, hp: -0.3 })],
+  [1.00, pz({ sp: -0.1, a0: 1.0, a1: 1.0 })],
+];
 function makeForklift() {
   const g = new THREE.Group();
   const Y = M('fkY', '#f5b301', { roughness: 0.45 }), D = M('fkD', '#1f2937', { roughness: 0.5, metalness: 0.4 }),
@@ -1749,7 +1864,8 @@ function makeForklift() {
   for (const x of [5.5, -14]) cbox(g, x, 39.5, 0, 1.4, 1.4, 18.6, D);
   for (let i = 0; i < 4; i++) cbox(g, -10.5 + i * 4.5, 39.6, 0, 0.8, 0.8, 17, D);
   cyl(g, 1.3, 2.2, M('beacon', '#fb923c', { emissive: '#f97316', emissiveIntensity: 0.9 }), -10, 41.3, 0);
-  const drv = makePerson({ seated: true }); drv.position.set(-8.5, 3.5, 0); g.add(drv);
+  const drv = makePerson({ seated: true, vest: '#f97316' }); drv.position.set(-8.5, 3.5, 0); g.add(drv);
+  drv.userData.arms.forEach(a => { a.rotation.z = 1.05; a.rotation.x = 0; }); drv.userData.spine.rotation.z = -0.08;
   for (const z of [-7, 7]) cbox(g, 16, 26, z, 2.2, 48, 2.2, S);      // mast luar
   cbox(g, 16, 49.5, 0, 2.2, 2, 16, S); cbox(g, 16, 20, 0, 1.4, 1.4, 14, S);
   const inner = new THREE.Group(); g.add(inner);                     // mast dalam (ikut naik)
@@ -1759,7 +1875,7 @@ function makeForklift() {
   cbox(carriage, 19.2, 7, 0, 1.6, 12, 18, D);
   for (const z of [-5, 5]) cbox(carriage, 30, 0.9, z, 22, 1.4, 3.2, S);
   const load = new THREE.Group(); carriage.add(load); loadModel(load, 30, 1.6);
-  const f = { g, carriage, inner, load, forkH: 0 };
+  const f = { g, carriage, inner, load, forkH: 0, drv };
   setFork(f, 2);
   return f;
 }
@@ -1844,6 +1960,7 @@ function stepActor(a, dt) {
 function walkAnim(person, t, on, swingArms) {
   const { legs, arms } = person.userData, s = on ? Math.sin(t * 8.5) * 0.5 : 0;
   legs[0].rotation.z = s; legs[1].rotation.z = -s;
+  const kn = person.userData.knees; if (kn) { kn[0].rotation.z = on ? -Math.max(0, -s) * 1.1 : 0; kn[1].rotation.z = on ? -Math.max(0, s) * 1.1 : 0; }
   if (swingArms) { arms[0].rotation.z = -s * 0.7; arms[1].rotation.z = s * 0.7; }
   person.position.y = on ? Math.abs(Math.sin(t * 8.5)) * 0.5 : 0;
   return s;
@@ -2000,23 +2117,23 @@ function buildActors() {
     const m = new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: color, emissiveIntensity: 0.6 });
     const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); s.position.set(x, y, z); s.rotation.y = rotY; scene.add(s); return m;
   };
-  const TOP = 26;   // tinggi meja sortir
+  const TOP = 18;   // tinggi meja sortir (90 cm)
 
   // ---- Meja KOL: packing pesanan dengan PC
-  const kolP = makePerson({ vest: '#2563eb', helmet: '#e5e7eb' }); kolP.position.set(448, 0, 1314); kolP.rotation.y = N; scene.add(kolP);
-  box(398, 1266, 26, 3, 16, '#1e293b', TOP + 2); box(408, 1269, 6, 6, 2, '#1e293b', TOP);                  // monitor PC
-  const kolScr = screen(411, TOP + 10, 1269.1, 23, 13, 0, '#22d3ee');
-  box(400, 1278, 22, 7, 1, '#334155', TOP); box(425, 1279, 5, 6, 1, '#334155', TOP);                      // keyboard & mouse
-  box(372, 1270, 14, 20, 30, '#1f2937');                                                                  // CPU di samping meja
-  box(446, 1268, 16, 14, 8, pkgMat(), TOP);                                                                // kardus kirim (terbuka)
-  const kolItem = carton(468, TOP + 4, 1282, 0.5);                                                         // barang dimasukkan ke kardus
+  const kolP = makePerson({ vest: '#2563eb', helmet: '#e5e7eb' }); kolP.position.set(448, 0, 1302); kolP.rotation.y = N; scene.add(kolP);
+  box(424, 1274, 12, 1.2, 7, '#111827', TOP + 3); box(429, 1275, 2, 2, 3, '#111827', TOP); box(427, 1274, 6, 4, 0.4, '#111827', TOP);                  // monitor PC
+  const kolScr = screen(430, TOP + 6.5, 1275.25, 11, 6, 0, '#22d3ee');
+  box(424, 1287, 11, 3.5, 0.6, '#334155', TOP); box(438, 1288, 1.6, 2.6, 0.8, '#334155', TOP);                      // keyboard & mouse
+  box(408, 1272, 5, 11, 10, '#1f2937', TOP);                                                                  // CPU di samping meja
+  box(446, 1280, 11, 10, 7, pkgMat(), TOP);                                                                // kardus kirim (terbuka)
+  const kolItem = carton(462, TOP + 1.4, 1293, 0.38);                                                         // barang dimasukkan ke kardus
   for (let i = 0; i < 3; i++) carton(474, 3.5 + i * 7.2, 1236 + 0, 1);                                    // tumpukan paket siap kirim
-  const kolDone = carton(470, TOP + 3.5, 1290, 1); kolDone.visible = false;
+  const kolDone = carton(472, TOP + 2.8, 1283, 0.8); kolDone.visible = false;
   sim.kol = { p: kolP, scr: kolScr, item: kolItem, done: kolDone };
 
   // ---- Meja Return: unboxing paket retur
-  const retP = makePerson({ vest: '#dc2626', helmet: '#e5e7eb' }); retP.position.set(539, 0, 1314); retP.rotation.y = N; scene.add(retP);
-  const rb = new THREE.Group(); rb.position.set(530, TOP, 1278); scene.add(rb);                           // kardus retur yang dibuka
+  const retP = makePerson({ vest: '#dc2626', helmet: '#e5e7eb' }); retP.position.set(536, 0, 1302); retP.rotation.y = N; scene.add(retP);
+  const rb = new THREE.Group(); rb.position.set(530, TOP, 1287); rb.scale.setScalar(0.6); scene.add(rb);                           // kardus retur yang dibuka
   const brown = M('carton', '#b98449');
   cbox(rb, 0, 0.5, 0, 18, 1, 16, brown);
   for (const [x, z, sx, sz] of [[-8.5, 0, 1, 16], [8.5, 0, 1, 16], [0, -7.5, 18, 1], [0, 7.5, 18, 1]]) cbox(rb, x, 5, z, sx, 10, sz, brown);
@@ -2026,17 +2143,17 @@ function buildActors() {
     cbox(hinge, 0, 0, -s * 4, 18, 0.6, 8, M('flap', '#c8955a'));
     flaps.push({ hinge, s });
   }
-  const retItem = new THREE.Mesh(GEO, M('retItem', '#f472b6')); retItem.scale.set(6, 5, 5); retItem.castShadow = true; rb.add(retItem);
-  box(556, 1266, 22, 26, 1, '#e2e8f0', TOP);                                                               // alas barang hasil cek
-  for (const [x, z, c] of [[560, 1270, '#f472b6'], [568, 1272, '#a3e635'], [562, 1282, '#fbbf24']]) box(x, z, 6, 5, 5, c, TOP + 1);
+  const retItem = new THREE.Mesh(GEO, M('retItem', '#f472b6')); retItem.scale.set(4, 3.5, 3.5); retItem.castShadow = true; scene.add(retItem);
+  box(552, 1272, 20, 18, 0.6, '#e2e8f0', TOP);                                                               // alas barang hasil cek
+  for (const [x, z, c] of [[555, 1274, '#f472b6'], [562, 1275, '#a3e635'], [556, 1281, '#fbbf24']]) box(x, z, 4, 3.5, 3.5, c, TOP + 0.6);
   for (let i = 0; i < 3; i++) carton(586 + 0, 3.5 + i * 7.2, 1236, 1);                                    // tumpukan paket retur masuk
   sim.ret = { p: retP, flaps, item: retItem };
 
   // ---- Admin Inventory: 3 orang di meja admin, masing-masing dengan PC
   sim.admins = [];
-  const vests = ['#0ea5e9', '#0284c7', '#38bdf8'];
+  const vests = ['#f1f5f9', '#cbd5e1', '#dbe4ef'];
   [516, 562, 608].forEach((x, i) => {
-    const a = makePerson({ vest: vests[i], helmet: vests[i] }); a.position.set(x, 0, 124); a.rotation.y = S; scene.add(a);
+    const a = makePerson({ shirt: vests[i], office: true }); a.position.set(x, 0, 124); a.rotation.y = S; scene.add(a);
     box(x - 13, 140, 26, 3, 16, '#1e293b', 24); box(x - 3, 136, 6, 6, 2, '#1e293b', 24);
     box(x - 10, 128, 20, 6, 1, '#334155', 24);
     const m = screen(x, 32, 139.9, 23, 13, Math.PI, i === 1 ? '#a78bfa' : '#38bdf8');
@@ -2097,33 +2214,38 @@ function updateSim(dt) {
       stepActor(a, dt);
       if (a.person) walkAnim(a.person, t + (a.phase || (a.phase = Math.random() * 9)), a.moving, (a.key === 'chk' || a.key === 'chk2') && !a.busy);
     }
-    // KOL: lihat PC -> masukkan barang ke kardus -> kardus tertutup siap kirim (siklus 6 dtk)
-    { const k = sim.kol, c = (t % 6) / 6; sim.kolStage = c < 0.3 ? 0 : c < 0.75 ? 1 : 2;
-      const arms = k.p.userData.arms;
-      if (sim.kolStage === 0) { arms.forEach((a, i) => { a.rotation.z = 1.2 + Math.sin(t * 16 + i * 1.7) * 0.07; }); k.p.rotation.y = Math.PI / 2 + 0.35; }
-      else { arms.forEach((a, i) => { a.rotation.z = 1.05 + Math.sin(t * 4 + i) * 0.3; }); k.p.rotation.y = Math.PI / 2; }
-      const m = sim.kolStage === 1 ? (c - 0.3) / 0.45 : 0;
-      k.item.visible = sim.kolStage === 1;
-      k.item.position.set(470 - 16 * m, TOP_SORT + 4 + Math.sin(m * Math.PI) * 8 - (m > 0.85 ? (m - 0.85) * 40 : 0), 1284 - 10 * m);
-      k.done.visible = sim.kolStage === 2;
+    // KOL: cek pesanan di PC -> ambil barang -> masukkan ke kardus -> lakban -> pindahkan paket jadi (siklus 9 dtk)
+    { const k = sim.kol, c = ((t + 0.5) % 9) / 9; sim.kolStage = c < 0.28 ? 0 : c < 0.6 ? 1 : 2;
+      const o = kf(c, KOL_KF);
+      if (c < 0.27) { o.a0 += Math.sin(t * 17) * 0.06; o.a1 += Math.sin(t * 15 + 1.3) * 0.06; o.hy = Math.sin(t * 0.9) * 0.08; }
+      if (c > 0.62 && c < 0.78) { const s = Math.sin(t * 6) * 0.16; o.a0 += s; o.a1 += s; }
+      applyPose(k.p, o, Math.PI / 2);
+      const it = k.item;
+      it.visible = c > 0.29 && c < 0.56;
+      if (c < 0.35) it.position.set(462, TOP_SORT + 1.4, 1293);
+      else if (c < 0.5) { handPos(k.p, 1, it.position); it.position.y -= 1.5; }
+      else { const m = Math.min(1, (c - 0.5) / 0.05); it.position.lerp(new THREE.Vector3(451.5, TOP_SORT + 3, 1285), m); }
+      k.done.visible = c > 0.8 && c < 0.995;
       k.scr.emissiveIntensity = 0.5 + Math.sin(t * 3) * 0.15; }
-    // Return: buka tutup kardus -> angkat barang keluar -> cek (siklus 7 dtk)
-    { const r = sim.ret, c = (t % 7) / 7; sim.retStage = c < 0.3 ? 0 : c < 0.75 ? 1 : 2;
-      const open = sim.retStage === 0 ? c / 0.3 : sim.retStage === 1 ? 1 : 1 - (c - 0.75) / 0.25;
+    // Return: potong lakban -> buka kardus -> ambil barang -> cek kondisi -> taruh di rak hasil cek -> tutup kardus (siklus 9 dtk)
+    { const r = sim.ret, c = (t % 9) / 9; sim.retStage = c < 0.3 ? 0 : c < 0.8 ? 1 : 2;
+      const o = kf(c, RET_KF);
+      if (c < 0.18) o.a1 += Math.sin(t * 7) * 0.18;
+      applyPose(r.p, o, Math.PI / 2);
+      const open = c < 0.2 ? 0 : c < 0.28 ? (c - 0.2) / 0.08 : c < 0.88 ? 1 : c < 0.97 ? 1 - (c - 0.88) / 0.09 : 0;
       r.flaps.forEach(f => { f.hinge.rotation.x = f.s * open * 2.2; });
-      const lift = sim.retStage === 1 ? (c - 0.3) / 0.45 : 0;
-      r.item.position.set(lift * 22, 4 + Math.sin(Math.min(1, lift * 1.4) * Math.PI / 2) * 12 - (lift > 0.8 ? (lift - 0.8) * 50 : 0), lift * -4);
-      r.item.visible = sim.retStage < 2;
-      r.item.rotation.y = lift * 2;
-      r.p.userData.arms.forEach((a, i) => { a.rotation.z = 1.0 + Math.sin(t * 5 + i * 2) * 0.35; });
-      r.p.position.y = Math.abs(Math.sin(t * 1.5)) * 0.5; }
-    // Pekerja area palet: angkat kardus dari stok -> susun ke palet (siklus 3.2 dtk)
+      const it = r.item;
+      it.visible = c < 0.98;
+      if (c < 0.4) { it.position.set(530, TOP_SORT + 2.5, 1287); it.rotation.y = 0; }
+      else if (c < 0.79) { handMid(r.p, it.position); it.position.y += 1; it.rotation.y = c > 0.5 && c < 0.68 ? (c - 0.5) * 18 : it.rotation.y; }
+      else it.position.lerp(new THREE.Vector3(565, TOP_SORT + 2.4, 1282), Math.min(1, (c - 0.79) / 0.03)); }
+    // Pekerja area palet: jongkok ambil kardus dari stok -> berbalik -> susun ke palet (siklus 4 dtk)
     for (const w of sim.arrangers) {
-      const c = ((t + w.ph) % 3.2) / 3.2, k = c < 0.6 ? c / 0.6 : 1;
-      w.c.visible = c < 0.68;
-      w.c.position.set(150 + 32 * k, 10 + Math.sin(k * Math.PI) * 18 + k * 22, w.z + 10 - 10 * k);
-      w.p.userData.arms.forEach(a => { a.rotation.z = c < 0.6 ? 0.6 + Math.sin(k * Math.PI) * 1.4 : 0.3; });
-      w.p.rotation.y = c < 0.15 ? -0.6 : 0;
+      const c = ((t + w.ph) % 4) / 4, o = kf(c, ARR_KF);
+      applyPose(w.p, o, 0);
+      w.c.visible = c > 0.16 && c < 0.7;
+      if (c < 0.62) { handMid(w.p, w.c.position); w.c.position.y += 2; }
+      else w.c.position.lerp(new THREE.Vector3(176, 30, w.z), Math.min(1, (c - 0.62) / 0.06));
     }
     // Pekerja cek stok: angkat scanner saat scan
     for (const a of sim.actors) if (a.key === 'chk' || a.key === 'chk2') {
@@ -2132,7 +2254,24 @@ function updateSim(dt) {
       a.person.userData.beam.visible = a.busy && Math.sin(t * 20) > -0.2;
     }
     // Operator picking: tangan bergerak saat ambil/taruh kardus
-    for (const a of sim.actors) if (a.key === 'pick' || a.key === 'pick2') a.person.userData.arms.forEach((ar, i) => { ar.rotation.z = a.busy ? 1.4 + Math.sin(t * 6 + i * 2) * 0.5 : 0.9; });
+    for (const a of sim.actors) if (a.key === 'pick' || a.key === 'pick2') {
+      const p = a.person;
+      if (a.busy) applyPose(p, kf(((a.timer || 0) / 0.9) % 1, PICK_KF), null);
+      else { p.userData.spine.rotation.z = a.moving ? -0.12 : -0.04; p.userData.arms.forEach(ar => { ar.rotation.z = 0.9; }); p.userData.head.rotation.z = 0; }
+    }
+    // Operator hand pallet: condong ke depan saat menarik
+    for (const a of sim.actors) if (a.key === 'op' || a.key === 'op2') { const sp = a.person.userData.spine; sp.rotation.z += ((a.moving ? -0.16 : -0.03) - sp.rotation.z) * Math.min(1, dt * 5); }
+    // Supir forklift: tangan di setir, menoleh ke belakang saat mundur, menengadah saat garpu tinggi
+    for (const a of sim.actors) if (a.key === 'fk' || a.key === 'fk2') {
+      const f = a.obj, u = f.drv.userData, st = a.script[a.i], g = f.g;
+      const yaw = g.rotation.y, dy = a.lastYaw == null ? 0 : Math.atan2(Math.sin(yaw - a.lastYaw), Math.cos(yaw - a.lastYaw)); a.lastYaw = yaw;
+      a.steer = (a.steer || 0) + (Math.max(-1, Math.min(1, dy / Math.max(dt, 1e-3) / 1.7)) - (a.steer || 0)) * Math.min(1, dt * 6);
+      u.arms[0].rotation.z = 1.05 + a.steer * 0.22; u.arms[1].rotation.z = 1.05 - a.steer * 0.22;
+      const rev = st.type === 'move' && st.reverse, lk = Math.min(1, dt * 4);
+      u.spine.rotation.y += ((rev ? 0.45 : 0) - u.spine.rotation.y) * lk;
+      u.head.rotation.y += ((rev ? 1.1 : a.steer * 0.4) - u.head.rotation.y) * lk;
+      u.head.rotation.z += ((f.forkH > 20 ? Math.min(0.55, f.forkH / 120) : 0) - u.head.rotation.z) * lk;
+    }
     // Admin: mengetik, sesekali menoleh
     for (const a of sim.admins) {
       a.p.userData.arms.forEach((ar, i) => { ar.rotation.z = 1.25 + Math.sin(t * 15 + i * 1.7 + a.ph) * 0.08; });
@@ -2142,7 +2281,7 @@ function updateSim(dt) {
   }
   renderSimPanel();
 }
-const TOP_SORT = 26;
+const TOP_SORT = 18;
 // slot yang diisi oleh simulasi (dikosongkan dulu di rak agar palet antaran terlihat)
 function simReserved(id) {
   return id === 'J2A-07-015' || id === 'J2A-10-020' || id === 'J2A-09-018' || id === 'J2A-02-009';
