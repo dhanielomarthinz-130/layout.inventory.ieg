@@ -94,6 +94,7 @@
   .side-note{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
   .row-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
   .row-chips .btn{font-family:var(--mono)}
+  .chips-lbl{font-size:12px;font-weight:600;color:var(--muted);align-self:center;margin-right:4px}
   #sideSvg{width:100%;height:auto;display:block}
   .side-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:11.5px;font-weight:600;color:#334155}
   /* 3D */
@@ -223,13 +224,13 @@
         <span class="side-note" id="sideNote"></span>
       </div>
       <div class="row-chips" id="rowChips" aria-label="Pilih row"></div>
-      <div class="side-canvas"><svg id="sideSvg" viewBox="0 0 880 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tampak samping row"></svg></div>
+      <div class="side-canvas"><svg id="sideSvg" viewBox="0 0 1460 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tampak samping row"></svg></div>
       <div class="side-legend">
         <span><i class="sw" style="background:#334155"></i>Upright / rangka</span>
         <span><i class="sw" style="background:#ea580c"></i>Beam (tier 2.0 / 4.0 / 6.0 m)</span>
         <span><i class="sw" style="background:#1d4ed8"></i>Palet</span>
         <span><i class="sw sw-pkg"></i>Paket</span>
-        <span style="color:var(--muted);font-weight:500">Klik lokasi untuk detail · pilih row di atas</span>
+        <span style="color:var(--muted);font-weight:500">Klik palet atau high rack untuk detail · kolom palet lain tampil samar di belakang</span>
       </div>
     </div>
     <div id="view2d" class="canvas-wrap">
@@ -868,7 +869,7 @@
   /* ---------- Panel ---------- */
   const panel = $('#panel');
   const listeners = [];
-  function render() { if (selected && view === 'side') sideRow = RACK_BY_ID[selected].row; paintRacks(); renderStats(); renderPanel(); renderSide(); listeners.forEach(fn => fn()); }
+  function render() { if (selected && view === 'side' && RACK_BY_ID[selected].kind === 'pallet') sideFront = RACK_BY_ID[selected].row; paintRacks(); renderStats(); renderPanel(); renderSide(); listeners.forEach(fn => fn()); }
   const drawer = $('#drawer');
   function renderPanel() {
     const open = !!selected || !!query || !!zoneFilter;
@@ -1026,90 +1027,150 @@
     localStorage.removeItem(STORE); data = sampleData(); selected = null; render(); toast('Data dikembalikan ke contoh');
   });
 
-  /* ---------- Tampak samping per row (gaya elevasi Stitch) ---------- */
+  /* ---------- Tampak samping: potongan memanjang gedung (utara/depan → selatan/belakang), dilihat dari barat ---------- */
   const ROWS = [...new Set(RACKS.map(r => r.row))];
-  let sideRow = ROWS[0];
-  const Y0 = 250, PXM = 25;                       // 0.00 m di y=250, 25 px per meter
+  const PALLET_ROWS = ROWS.filter(rw => RACKS.find(r => r.row === rw).kind === 'pallet');
+  let sideFront = PALLET_ROWS[0];
+  const Y0 = 262, PXM = 25, SK = 1380 / 1330;
+  const SX = y => 62 + (y - 14) * SK, SW = d => d * SK, MY = m => Y0 - m * PXM;
   const pkgSide = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="#c8955a" stroke="#8a5a2b" stroke-width=".7"/>` +
     `<rect x="${x + w / 2 - w * .12}" y="${y + .4}" width="${w * .24}" height="${h - .8}" fill="#ead0a2"/>`;
   const palletSide = (x, y, w) => `<rect x="${x}" y="${y - 5}" width="${w}" height="5" rx="1" fill="#1d4ed8" stroke="#1e3a8a" stroke-width=".7"/>` +
     `<rect x="${x + 2}" y="${y - 2}" width="5" height="2" fill="#1e3a8a"/><rect x="${x + w / 2 - 2.5}" y="${y - 2}" width="5" height="2" fill="#1e3a8a"/><rect x="${x + w - 7}" y="${y - 2}" width="5" height="2" fill="#1e3a8a"/>`;
+  const T = (x, y, txt, o = {}) => `<text x="${x}" y="${y}" text-anchor="${o.anchor || 'middle'}" font-size="${o.size || 9}" font-weight="${o.weight || 700}" fill="${o.fill || '#334155'}"${o.mono ? ' font-family="JetBrains Mono, monospace"' : ''}>${txt}</text>`;
+  const pkgCount = r => used(r.id) > 0 ? Math.min(16, Math.max(1, Math.round(occ(r.id) * 16))) : 0;
+
+  function stackSide(x, w, n) {                     // stack palet lantai: maks 4 lapis (1.8 m)
+    let s = palletSide(x, Y0, w);
+    const layers = Math.ceil(n / 4), bw = (w - 2) / 2;
+    for (let l = 0; l < layers; l++) {
+      const inL = l === layers - 1 ? n - l * 4 : 4, vis = Math.min(2, Math.ceil(inL / 2));
+      for (let c = 0; c < vis; c++) s += pkgSide(x + 1 + c * bw, Y0 - 5 - (l + 1) * 10.2, bw - 1, 9.8);
+    }
+    return s;
+  }
+  function tierLoads(r, t, x, w, slots) {           // isi satu tier high rack (palet + 2x2 paket per slot)
+    const q = data[r.id].filter(it => it.level === t).reduce((a, it) => a + it.qty, 0);
+    const n = q > 0 ? Math.min(slots, Math.max(1, Math.round(q / (r.capacity / r.levels) * slots))) : 0;
+    const floorY = t === 1 ? Y0 : MY(2 * (t - 1)), slotW = (w - 8) / slots;
+    let s = '';
+    for (let j = 0; j < n; j++) {
+      const sx = x + 4 + j * slotW + 2, pw = slotW - 4, bw = (pw - 2) / 2;
+      s += palletSide(sx, floorY, pw);
+      for (let l = 0; l < 2; l++) for (let c = 0; c < 2; c++) s += pkgSide(sx + 1 + c * bw, floorY - 5 - (l + 1) * 16, bw - 1, 15.4);
+    }
+    return s;
+  }
 
   function renderSide() {
     if (view !== 'side') return;
-    $('#rowChips').innerHTML = ROWS.map(row => {
-      const r0 = RACKS.find(r => r.row === row);
-      return `<button class="btn${row === sideRow ? ' active' : ''}" data-siderow="${row}" title="${esc(ZONES[r0.zone].name)}">${row}</button>`;
-    }).join('');
-    const locs = RACKS.filter(r => r.row === sideRow).sort((a, b) => a.pos - b.pos);
-    const r0 = locs[0], isRack = r0.kind === 'rack';
-    const dir = !isRack ? 'dilihat dari lorong · utara (kiri) → selatan (kanan)'
-      : r0.axis === 'x' ? 'dilihat dari lorong · barat (kiri) → timur (kanan)' : 'dilihat dari lorong · utara (kiri) → selatan (kanan)';
-    $('#sideTitle').innerHTML = `<span class="tag">TAMPAK SAMPING ${sideRow}</span> ${esc(ZONES[r0.zone].name)}${isRack ? '' : ` · Blok ${r0.block}`}`;
-    $('#sideNote').textContent = dir;
+    $('#rowChips').innerHTML = `<span class="chips-lbl">Kolom palet di depan:</span>` + PALLET_ROWS.map(row =>
+      `<button class="btn${row === sideFront ? ' active' : ''}" data-siderow="${row}">${row}</button>`).join('');
+    $('#sideTitle').innerHTML = `<span class="tag">SECTION A-A</span> Tampak samping memanjang Gedung J2 — depan (utara) sampai belakang (selatan)`;
+    $('#sideNote').textContent = 'dilihat dari barat · jalur utama forklift';
+    const filtering = !!query || !!zoneFilter, hits = [];
+    const op = r => filtering && !rackMatches(r) ? .2 : 1;
 
-    const X0 = 90, XW = 760, N = locs.length, cw = XW / N, filtering = !!query || !!zoneFilter;
-    let s = `<defs><pattern id="slabHatchS" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#94a3b8" stroke-width="1.2"/></pattern></defs>
-      <rect x="0" y="0" width="880" height="320" fill="#f8fafc" rx="6"/>`;
+    let s = `<defs><pattern id="slabHatchS" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#94a3b8" stroke-width="1.2"/></pattern>
+      <marker id="dimArrowS" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#475569"/></marker></defs>
+      <rect x="0" y="0" width="1460" height="360" fill="#f8fafc" rx="6"/>`;
+    const bx0 = SX(108), bx1 = SX(1340);
     for (const m of [8, 6, 4, 2, 0]) {
-      const y = Y0 - m * PXM;
-      if (m) s += `<line x1="68" y1="${y}" x2="860" y2="${y}" stroke="${m === 8 ? '#cbd5e1' : '#e2e8f0'}" stroke-dasharray="${m === 8 ? '4 4' : '3 3'}"/>`;
-      s += `<text x="62" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="${m ? 600 : 700}" fill="${m ? '#64748b' : '#0f172a'}">+${m.toFixed(2)}m</text>`;
+      if (m) s += `<line x1="46" y1="${MY(m)}" x2="${bx1 + 8}" y2="${MY(m)}" stroke="${m === 8 ? '#cbd5e1' : '#e2e8f0'}" stroke-dasharray="${m === 8 ? '4 4' : '3 3'}"/>`;
+      s += T(42, MY(m) + 3, `+${m.toFixed(2)}m`, { anchor: 'end', size: 9.5, mono: true, weight: m ? 600 : 700, fill: m ? '#64748b' : '#0f172a' });
     }
-    let truss = 'M 76 50'; for (let x = 76, up = true; x < 856; up = !up) { x += 30; truss += ` L ${x} ${up ? 34 : 50}`; }
-    s += `<rect x="76" y="34" width="780" height="16" fill="#e2e8f0" stroke="#475569" stroke-width="1.4"/><path d="${truss}" fill="none" stroke="#64748b"/>`;
-    s += `<rect x="76" y="${Y0}" width="780" height="14" fill="url(#slabHatchS)" stroke="#334155" stroke-width="1.5"/>`;
+    // atap (rangka) & pelat lantai
+    let truss = `M ${bx0} ${MY(8)}`; for (let x = bx0, up = true; x < bx1 - 1; up = !up) { x = Math.min(bx1, x + 30); truss += ` L ${x} ${up ? MY(8) - 16 : MY(8)}`; }
+    s += `<rect x="${bx0}" y="${MY(8) - 16}" width="${bx1 - bx0}" height="16" fill="#e2e8f0" stroke="#475569" stroke-width="1.4"/><path d="${truss}" fill="none" stroke="#64748b"/>`;
+    s += `<rect x="${SX(18)}" y="${Y0}" width="${bx1 - SX(18)}" height="14" fill="url(#slabHatchS)" stroke="#334155" stroke-width="1.5"/>`;
 
-    if (isRack) {
-      const capTier = r0.capacity / r0.levels;
-      locs.forEach((r, i) => {
-        const x = X0 + i * cw, items = data[r.id], dim = filtering && !rackMatches(r);
-        const long = r.axis === 'x' ? r.w : r.h, nl = Math.max(2, Math.round(long / 40)), slotW = (cw - 10) / nl;
-        s += `<g opacity="${dim ? .2 : 1}">`;
-        for (let t = 1; t <= r.levels; t++) {
-          const floorY = Y0 - (t - 1) * 2 * PXM;
-          const q = items.filter(it => it.level === t).reduce((a, it) => a + it.qty, 0);
-          const n = q > 0 ? Math.min(nl, Math.max(1, Math.round(q / capTier * nl))) : 0;
-          for (let j = 0; j < n; j++) {
-            const sx = x + 5 + j * slotW + 2, pw = slotW - 4, bw = (pw - 2) / 2;
-            s += palletSide(sx, floorY, pw);
-            for (let l = 0; l < 2; l++) for (let c = 0; c < 2; c++) s += pkgSide(sx + 1 + c * bw, floorY - 5 - (l + 1) * 16, bw - 1, 15.4);
-          }
-          s += `<text x="${x + cw - 6}" y="${floorY - 4}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8" fill="#94a3b8">T${t}</text>`;
-        }
-        for (const y of [200, 150, 100]) s += `<rect x="${x + 2}" y="${y}" width="${cw - 4}" height="5" fill="#ea580c"/>`;
+    // 1) paling belakang (sisi timur): High Rack RJ-07 & RJ-10, sisi panjang
+    for (const row of ['RJ-07', 'RJ-10']) {
+      const bays = RACKS.filter(r => r.row === row).sort((a, b) => a.y - b.y);
+      const xa = SX(bays[0].y), xb = SX(bays[bays.length - 1].y + bays[bays.length - 1].h);
+      s += T((xa + xb) / 2, MY(6) - 24, row === 'RJ-07' ? 'HIGH RACK GUDANG BESAR · RJ-07 (sisi timur)' : 'HIGH RACK RETURN · RJ-10 (sisi timur)', { size: 9, fill: row === 'RJ-07' ? '#c2410c' : '#b91c1c', weight: 800 });
+      for (const r of bays) {
+        const x = SX(r.y), w = SW(r.h);
+        s += `<g opacity="${op(r)}">`;
+        for (let t = 1; t <= r.levels; t++) s += tierLoads(r, t, x, w, 2);
+        for (const m of [2, 4, 6]) s += `<rect x="${x + 2}" y="${MY(m)}" width="${w - 4}" height="5" fill="#ea580c"/>`;
         s += `</g>`;
-      });
-      for (let i = 0; i <= N; i++) s += `<rect x="${X0 + i * cw - 2}" y="98" width="4" height="${Y0 - 98}" fill="#334155"/>`;
-    } else {
-      s += `<line x1="76" y1="${Y0 - 1.8 * PXM}" x2="856" y2="${Y0 - 1.8 * PXM}" stroke="#1d4ed8" stroke-dasharray="5 4" opacity=".55"/>
-        <text x="852" y="${Y0 - 1.8 * PXM - 5}" text-anchor="end" font-size="9" font-weight="700" fill="#1d4ed8">Batas stack palet 1.8 m</text>`;
-      locs.forEach((r, i) => {
-        const x = X0 + i * cw, dim = filtering && !rackMatches(r), pw = cw - 16, bw = (pw - 2) / 2;
-        const q = used(r.id), n = q > 0 ? Math.min(16, Math.max(1, Math.round(q / r.capacity * 16))) : 0;
-        s += `<g opacity="${dim ? .2 : 1}">` + palletSide(x + 8, Y0, pw);
-        const layers = Math.ceil(n / 4);
-        for (let l = 0; l < layers; l++) {
-          const inLayer = l === layers - 1 ? n - l * 4 : 4, vis = Math.min(2, Math.ceil(inLayer / 2));
-          for (let c = 0; c < vis; c++) s += pkgSide(x + 9 + c * bw, Y0 - 5 - (l + 1) * 10.2, bw - 1, 9.8);
-        }
-        s += `</g>`;
-      });
+        s += `<circle cx="${x + w / 2 - 24}" cy="${MY(6) - 9}" r="3.5" fill="${occColor(occ(r.id))}" stroke="#fff"/>` + T(x + w / 2 + 4, MY(6) - 6, r.id, { size: 8.5, mono: true, fill: '#0f172a' });
+        hits.push({ id: r.id, x, y: MY(6) - 16, w, h: Y0 - MY(6) + 16 });
+      }
+      for (const r of bays) s += `<rect x="${SX(r.y) - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/>`;
+      s += `<rect x="${xb - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/>`;
     }
-    locs.forEach((r, i) => {
-      const x = X0 + i * cw, o = occ(r.id), sel = r.id === selected;
-      if (sel) s += `<rect x="${x + 1}" y="94" width="${cw - 2}" height="${Y0 - 92}" fill="rgba(37,99,235,.08)" stroke="#2563eb" stroke-width="2.5" rx="3"/>`;
-      s += `<text x="${x + cw / 2}" y="${Y0 + 30}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="${N > 6 ? 8.5 : 10}" font-weight="700" fill="#0f172a">${r.id}</text>
-        <circle cx="${x + cw / 2 - 14}" cy="${Y0 + 43}" r="4" fill="${occColor(o)}" stroke="#fff" stroke-width="1.2"/>
-        <text x="${x + cw / 2 - 6}" y="${Y0 + 46}" font-size="9.5" font-weight="700" fill="#475569">${pct(o)}</text>
-        <rect class="side-hit" data-id="${r.id}" x="${x}" y="90" width="${cw}" height="${Y0 - 30}" fill="transparent" style="cursor:pointer"/>`;
-    });
+
+    // 2) admin inventory (meja di dalam gedung, dekat dinding utara)
+    s += `<rect x="${SX(114)}" y="${MY(.9)}" width="${SW(46)}" height="${.9 * PXM}" fill="#cbd5e1" stroke="#475569"/><rect x="${SX(124)}" y="${MY(1.5)}" width="${SW(20)}" height="${.6 * PXM - 1}" fill="#38bdf8" stroke="#0369a1"/>`;
+
+    // 3) kolom palet di belakang (samar), lalu kolom palet terdepan (pilihan)
+    const prow = row => RACKS.filter(r => r.row === row).sort((a, b) => a.y - b.y);
+    for (const row of [...PALLET_ROWS].reverse()) {
+      if (row === sideFront) continue;
+      s += `<g opacity=".18">` + prow(row).map(r => stackSide(SX(r.y), SW(r.h), pkgCount(r))).join('') + `</g>`;
+    }
+    for (const r of prow(sideFront)) {
+      const x = SX(r.y), w = SW(r.h);
+      s += `<g opacity="${op(r)}">${stackSide(x, w, pkgCount(r))}</g>`;
+      s += T(x + w / 2, Y0 + 26, r.id, { size: 7.4, mono: true, fill: '#0f172a' }) + `<circle cx="${x + w / 2}" cy="${Y0 + 36}" r="3.2" fill="${occColor(occ(r.id))}" stroke="#fff"/>`;
+      hits.push({ id: r.id, x, y: MY(1.9), w, h: Y0 - MY(1.9) + 40 });
+    }
+    s += `<line x1="${SX(213)}" y1="${MY(1.8)}" x2="${SX(665)}" y2="${MY(1.8)}" stroke="#1d4ed8" stroke-dasharray="5 4" opacity=".5"/>` +
+      T(SX(668), MY(1.8) + 3, '1.8 m', { anchor: 'start', size: 8, fill: '#1d4ed8' });
+
+    // 4) High rack melintang RJ-08 & RJ-09: terlihat dari ujung barat (bay -01)
+    for (const row of ['RJ-08', 'RJ-09']) {
+      const r = RACKS.filter(x => x.row === row).sort((a, b) => a.x - b.x)[0];
+      const x = SX(r.y), w = SW(r.h);
+      s += `<g opacity="${op(r)}">`;
+      for (let t = 1; t <= r.levels; t++) s += tierLoads(r, t, x, w, 1);
+      for (const m of [2, 4, 6]) for (const ex of [x, x + w - 6]) s += `<rect x="${ex}" y="${MY(m)}" width="6" height="5" fill="#ea580c"/>`;
+      s += `<rect x="${x - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/><rect x="${x + w - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/>`;
+      for (let i = 0; i < 4; i++) { const ya = MY(6) + i * (Y0 - MY(6)) / 4, yb = ya + (Y0 - MY(6)) / 4; s += `<line x1="${i % 2 ? x + w : x}" y1="${ya}" x2="${i % 2 ? x : x + w}" y2="${yb}" stroke="#64748b" stroke-width="1"/>`; }
+      s += `</g>`;
+      s += `<circle cx="${x + w / 2 - 25}" cy="${MY(6) - 9}" r="3.5" fill="${occColor(occ(r.id))}" stroke="#fff"/>` + T(x + w / 2 + 3, MY(6) - 6, r.id, { size: 8.5, mono: true, fill: '#0f172a' });
+      hits.push({ id: r.id, x, y: MY(6) - 16, w, h: Y0 - MY(6) + 16 });
+    }
+
+    // 5) partisi tengah, area transit, timbangan & sortir
+    s += `<rect x="${SX(796)}" y="${MY(5)}" width="${SW(12)}" height="${5 * PXM}" fill="#475569" stroke="#1e293b"/>` + T(SX(802), MY(5) - 6, 'PARTISI', { size: 8, fill: '#475569' });
+    s += `<rect x="${SX(954)}" y="${Y0 - 4}" width="${SW(218)}" height="4" fill="#bfdbfe" stroke="#2563eb"/>` +
+      `<rect x="${SX(990)}" y="${MY(1.1)}" width="${SW(48)}" height="${1.1 * PXM - 4}" fill="#93c5fd" stroke="#1d4ed8"/>` +
+      `<rect x="${SX(1050)}" y="${MY(1.4)}" width="${SW(50)}" height="${1.4 * PXM - 4}" fill="#60a5fa" stroke="#1d4ed8"/>` +
+      `<rect x="${SX(1110)}" y="${MY(.9)}" width="${SW(40)}" height="${.9 * PXM - 4}" fill="#bfdbfe" stroke="#1d4ed8"/>`;
+    s += `<rect x="${SX(1250)}" y="${MY(.9)}" width="${SW(64)}" height="${.9 * PXM}" fill="#fee2e2" stroke="#dc2626"/>` +
+      `<rect x="${SX(1244)}" y="${MY(.85)}" width="${SW(40)}" height="${.85 * PXM}" fill="#dbeafe" stroke="#2563eb"/>` +
+      `<rect x="${SX(1290)}" y="${MY(.35)}" width="${SW(30)}" height="${.35 * PXM}" fill="#e2e8f0" stroke="#334155"/><rect x="${SX(1302)}" y="${MY(1.2)}" width="4" height="${.85 * PXM}" fill="#475569"/><rect x="${SX(1294)}" y="${MY(1.3)}" width="${SW(20)}" height="3" fill="#94a3b8"/>`;
+
+    // 6) office (annex utara) + staging inbound + dinding
+    s += `<rect x="${SX(18)}" y="${MY(3.5)}" width="${SW(90)}" height="${3.5 * PXM}" fill="#f1f5f9" stroke="#334155" stroke-width="1.5"/>` +
+      `<rect x="${SX(30)}" y="${MY(2.6)}" width="${SW(66)}" height="${1.2 * PXM}" fill="#e0f2fe" stroke="#0284c7"/>` +
+      `<rect x="${SX(40)}" y="${MY(.8)}" width="${SW(28)}" height="${.8 * PXM}" fill="#cbd5e1" stroke="#475569"/>` + T(SX(63), MY(3.5) + 14, 'OFFICE', { size: 9.5, weight: 800, fill: '#1e293b' });
+    const fx = SX(40);                               // forklift di staging inbound
+    s += `<g transform="translate(${fx} ${Y0 - 30})"><line x1="4" y1="0" x2="4" y2="30" stroke="#1e293b" stroke-width="2.5"/><line x1="-6" y1="29" x2="6" y2="29" stroke="#1e293b" stroke-width="2"/>
+      <rect x="6" y="14" width="26" height="12" rx="2" fill="#f59e0b" stroke="#78350f"/><path d="M 10 14 L 13 3 L 28 3 L 30 14" fill="none" stroke="#1e293b" stroke-width="1.6"/>
+      <circle cx="11" cy="27" r="3.6" fill="#0f172a"/><circle cx="27" cy="27" r="3.6" fill="#0f172a"/></g>`;
+    s += `<rect x="${bx0 - 4}" y="${MY(8)}" width="8" height="${8 * PXM}" fill="#334155"/><rect x="${bx1 - 4}" y="${MY(8)}" width="8" height="${8 * PXM}" fill="#334155"/>`;
+
+    // label area di bawah lantai
+    const areas = [[63, 'STAGING / OFFICE', '#9a3412'], [137, 'ADMIN', '#475569'], [439, 'AREA PALET GUDANG BESAR', '#1d4ed8'],
+      [755, 'HR G.BESAR', '#c2410c'], [849, 'HR KOL', '#1e3a8a'], [1063, 'AREA TRANSIT STAGING', '#2563eb'], [1282, 'TIMBANGAN & SORTIR', '#334155']];
+    for (const [y, txt, c] of areas) s += T(SX(y), Y0 + 54, txt, { size: 9, weight: 800, fill: c });
+    s += `<line x1="${bx0}" y1="${Y0 + 76}" x2="${bx1}" y2="${Y0 + 76}" stroke="#475569" stroke-width="1.2" marker-start="url(#dimArrowS)" marker-end="url(#dimArrowS)"/>` +
+      `<rect x="${(bx0 + bx1) / 2 - 150}" y="${Y0 + 67}" width="300" height="18" fill="#f8fafc"/>` +
+      T((bx0 + bx1) / 2, Y0 + 80, 'UTARA (DEPAN) → SELATAN (BELAKANG)', { size: 9.5, mono: true, fill: '#334155' });
+
+    // sorotan lokasi terpilih + area klik
+    for (const h of hits) if (h.id === selected) s += `<rect x="${h.x}" y="${h.y}" width="${h.w}" height="${h.h}" fill="rgba(37,99,235,.08)" stroke="#2563eb" stroke-width="2.5" rx="3"/>`;
+    for (const h of hits) s += `<rect class="side-hit" data-id="${h.id}" x="${h.x}" y="${h.y}" width="${h.w}" height="${h.h}" fill="transparent" style="cursor:pointer"/>`;
     $('#sideSvg').innerHTML = s;
   }
   $('#rowChips').addEventListener('click', e => {
     const b = e.target.closest('[data-siderow]'); if (!b) return;
-    sideRow = b.dataset.siderow;
-    if (selected && RACK_BY_ID[selected].row !== sideRow) selected = null;
+    sideFront = b.dataset.siderow;
+    if (selected && RACK_BY_ID[selected].kind === 'pallet' && RACK_BY_ID[selected].row !== sideFront) selected = null;
     render();
   });
   const sideSvg = $('#sideSvg');
@@ -1127,7 +1188,7 @@
     $('#view2d').style.display = view === '2d' ? '' : 'none';
     $('#viewSide').style.display = view === 'side' ? '' : 'none';
     $('#wrap3d').style.display = view === '3d' ? '' : 'none';
-    if (view === 'side') { if (selected) sideRow = RACK_BY_ID[selected].row; renderSide(); }
+    if (view === 'side') { if (selected && RACK_BY_ID[selected].kind === 'pallet') sideFront = RACK_BY_ID[selected].row; renderSide(); }
     showTip(null);
     window.dispatchEvent(new CustomEvent('gudang:view', { detail: view }));
   }
