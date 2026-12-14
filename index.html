@@ -18,37 +18,32 @@
   body{margin:0;font-family:'Inter',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;-webkit-font-smoothing:antialiased}
   select,button,input{font:inherit}
 
-  /* Header (gaya Stitch) */
-  .header{background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:3px solid var(--accent);flex-wrap:wrap}
-  .eyebrow{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#60a5fa;display:block;margin-bottom:3px}
-  .title{font-size:20px;font-weight:800;letter-spacing:-.02em;margin:0}
-  .meta{display:flex;gap:10px}
-  .meta div{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:6px 12px;text-align:right}
-  .meta span{font-family:var(--mono);font-size:9px;color:#94a3b8;text-transform:uppercase;display:block;letter-spacing:.08em}
-  .meta b{font-size:13px;color:#f8fafc;font-variant-numeric:tabular-nums}
-
-  /* Toolbar */
-  .toolbar{background:#f8fafc;border-bottom:1px solid var(--line);padding:10px 24px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  .search{position:relative;flex:1;min-width:220px;max-width:440px}
-  .search input{width:100%;padding:7px 30px 7px 12px;border:1px solid var(--line2);border-radius:6px;background:#fff}
-  .search input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
-  .search button{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;padding:2px 8px;display:none}
+  /* App bar atas: judul + navbar + aksi */
+  .appbar{position:sticky;top:0;z-index:15;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;padding:12px 24px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:#fff;border-bottom:3px solid var(--accent);box-shadow:0 6px 18px -10px rgba(15,23,42,.5)}
+  .eyebrow{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#60a5fa;display:block;margin-bottom:2px}
+  .title{font-size:18px;font-weight:800;letter-spacing:-.01em;margin:0;white-space:nowrap}
+  .viewnav{display:flex;gap:4px;padding:4px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px}
+  .viewnav button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:8px 18px;border-radius:7px;font-weight:700;font-size:13px;color:#cbd5e1;cursor:pointer;transition:background .15s,color .15s;white-space:nowrap}
+  .viewnav button:hover{background:rgba(255,255,255,.08);color:#fff}
+  .viewnav button.on{background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(37,99,235,.45)}
+  .viewnav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .actions{display:flex;gap:14px;align-items:center;justify-content:flex-end}
+  .tools{display:flex;gap:6px}
+  .gbtn{font-size:12px;font-weight:600;padding:7px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#e2e8f0;cursor:pointer;transition:background .15s}
+  .gbtn:hover{background:rgba(255,255,255,.1)}
+  .gbtn.danger{color:#fca5a5;border-color:rgba(252,165,165,.35)}
   .btn{font-size:12px;font-weight:600;padding:6px 11px;border-radius:6px;border:1px solid var(--line2);background:#fff;color:#334155;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
   .btn:hover{background:#eff6ff;border-color:#93c5fd;color:var(--accent-dark)}
   .btn.active,.btn.primary{background:var(--accent);border-color:var(--accent-dark);color:#fff}
   .btn.primary:hover{background:var(--accent-dark)}
   .btn.danger{color:var(--high)}
   .btn.small{padding:3px 8px;font-size:11.5px}
-  .seg{display:inline-flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
-  .seg button{border:0;background:#fff;padding:6px 14px;cursor:pointer;font-weight:700;font-size:12px;color:#334155}
-  .seg button + button{border-left:1px solid var(--line2)}
-  .seg button.on{background:var(--accent);color:#fff}
-  .tools{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
 
-  /* Legend bar */
-  .legend-bar{background:#fff;border-bottom:1px solid var(--line);padding:9px 24px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:11.5px;font-weight:600;color:#334155}
-  .legend-bar .grp{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
-  .legend-bar .lbl{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+  /* Legenda bawah */
+  .legend-foot{background:#f8fafc;border-top:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;font-size:11.5px;font-weight:600;color:#334155}
+  .legend-foot .grp{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+  .legend-foot .lbl{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+  .legend-foot .sep{width:1px;height:18px;background:var(--line2)}
   .sw{display:inline-block;width:16px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}
   .sw-lane{background:#fef3c7;border:1.5px dashed #d97706}
   .sw-ped{background:#d1fae5;border:1.5px dashed #059669}
@@ -57,13 +52,13 @@
   .sw.dot{width:11px;height:11px;border-radius:50%}
   .sw-pkg{background:linear-gradient(90deg,#c8955a 0 37%,#ead0a2 37% 63%,#c8955a 63%);border:1px solid #8a5a2b}
   .sw-rack{background:repeating-linear-gradient(90deg,#cbd5e1 0 2px,#f8fafc 2px 5px);border:1.5px solid #475569}
-  .compass{margin-left:auto;font-family:var(--mono);font-size:10.5px;font-weight:700;color:#475569;border:1px solid var(--line2);padding:3px 10px;border-radius:999px;display:flex;gap:6px;align-items:center}
+  .compass{margin-left:auto;font-family:var(--mono);font-size:10.5px;font-weight:700;color:#475569;border:1px solid var(--line2);background:#fff;padding:3px 10px;border-radius:999px;display:flex;gap:6px;align-items:center}
 
   /* Layout utama */
   main{padding:16px}
   .sheet{background:var(--panel);border:1px solid var(--line2);border-radius:12px;overflow:hidden;box-shadow:0 10px 30px -10px rgba(15,23,42,.12)}
   .canvas-wrap{padding:14px 18px 18px}
-  #map{width:100%;height:auto;max-height:calc(100vh - 250px);min-height:420px;display:block}
+  #map{width:100%;height:auto;max-height:calc(100vh - 190px);min-height:420px;display:block}
   .sheet-foot{background:#f8fafc;border-top:1px solid var(--line);padding:9px 20px;display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--muted);flex-wrap:wrap}
   .sheet-foot strong{color:#334155}
 
@@ -80,12 +75,6 @@
   .rlabel{font-size:10px;font-weight:700;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:rgba(15,23,42,.55);stroke-width:2.4px;font-family:var(--mono)}
   .rlabel.dark{fill:#0f172a;stroke:rgba(255,255,255,.8)}
 
-  /* Navbar tampilan */
-  .viewnav{display:flex;gap:4px;padding:8px 10px 0;background:#f8fafc;border-bottom:1px solid var(--line)}
-  .viewnav button{display:flex;align-items:center;gap:7px;border:1px solid transparent;border-bottom:0;background:none;padding:9px 16px;border-radius:8px 8px 0 0;font-weight:700;font-size:13px;color:var(--muted);cursor:pointer;margin-bottom:-1px}
-  .viewnav button:hover{color:var(--ink);background:#eef2f7}
-  .viewnav button.on{background:#fff;color:var(--accent);border-color:var(--line)}
-  .viewnav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   /* Tampak samping */
   #viewSide{padding:14px 18px 16px}
   .side-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
@@ -159,65 +148,33 @@
     .side{position:static;max-height:none}
     .stats{grid-template-columns:repeat(4,1fr)}
   }
-  @media (max-width:640px){ .stats{grid-template-columns:repeat(2,1fr)} .meta{display:none} }
+  @media (max-width:1180px){ .appbar{grid-template-columns:1fr auto} .viewnav{grid-column:1 / -1;grid-row:2;justify-self:center} }
+  @media (max-width:700px){ .title{font-size:15px} }
 </style>
 </head>
 <body>
-<header class="header">
-  <div>
+<header class="appbar">
+  <div class="brand">
     <span class="eyebrow">IEG Warehouse Operations • Floor Plan</span>
-    <h1 class="title">MAPPING AREA INVENTORY IEG — GEDUNG J2</h1>
+    <h1 class="title">Mapping Area Inventory — Gedung J2</h1>
   </div>
-  <div class="meta">
-    <div><span>Lokasi</span><b id="mLoc">–</b></div>
-    <div><span>Keterisian</span><b id="mOcc">–</b></div>
+  <nav class="viewnav" role="tablist" aria-label="Tampilan">
+    <button data-view="2d" class="on" role="tab" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>Denah 2D</button>
+    <button data-view="side" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V5M19 21V5M5 9h14M5 14h14"/></svg>Tampak Samping</button>
+    <button data-view="3d" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg>3D</button>
+  </nav>
+  <div class="actions">
+    <div class="tools">
+      <button class="gbtn" id="exportBtn" title="Unduh data sebagai file JSON">Ekspor</button>
+      <button class="gbtn" id="importBtn" title="Muat data dari file JSON">Impor</button>
+      <button class="gbtn danger" id="resetBtn" title="Kembalikan ke data contoh">Reset</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
   </div>
 </header>
 
-<div class="toolbar">
-  <div class="search">
-    <input id="q" type="search" placeholder="Cari SKU, nama barang, atau kode lokasi (mis. RJ-01-05, RJ-08)…" autocomplete="off" aria-label="Cari barang atau lokasi">
-    <button id="qClear" title="Hapus pencarian" aria-label="Hapus pencarian">×</button>
-  </div>
-  <select id="zoneFilter" class="btn" aria-label="Filter area">
-    <option value="">Semua area &amp; row</option>
-  </select>
-  <div class="tools">
-    <button class="btn" id="exportBtn" title="Unduh data sebagai file JSON">Ekspor</button>
-    <button class="btn" id="importBtn" title="Muat data dari file JSON">Impor</button>
-    <button class="btn danger" id="resetBtn" title="Kembalikan ke data contoh">Reset</button>
-    <input type="file" id="importFile" accept="application/json,.json" hidden>
-  </div>
-</div>
-
-<div class="legend-bar">
-  <div class="grp">
-    <span class="lbl">Status keterisian</span>
-    <span><i class="sw dot" style="background:var(--empty)"></i>Kosong</span>
-    <span><i class="sw dot" style="background:var(--low)"></i>&lt; 50%</span>
-    <span><i class="sw dot" style="background:var(--mid)"></i>50–80%</span>
-    <span><i class="sw dot" style="background:var(--high)"></i>&gt; 80%</span>
-  </div>
-  <div class="grp">
-    <span class="lbl">Denah</span>
-    <span><i class="sw" style="background:#1d4ed8;border:1px solid #1e40af"></i>Palet</span>
-    <span><i class="sw sw-pkg"></i>Paket</span>
-    <span><i class="sw sw-rack"></i>High Rack</span>
-    <span><i class="sw sw-lane"></i>Jalur Forklift &amp; Hand Pallet</span>
-    <span><i class="sw sw-ped"></i>Jalur Pejalan Kaki</span>
-    <span><i class="sw sw-transit"></i>Area Transit / Sortir</span>
-    <span><i class="sw sw-door"></i>Pintu Akses</span>
-  </div>
-  <span class="compass"><svg width="13" height="13" viewBox="0 0 24 24"><polygon points="12 2 19 21 12 17 5 21 12 2" fill="#2563eb" stroke="#1e40af" stroke-width="2"/></svg>ARAH MASUK INBOUND</span>
-</div>
-
 <main>
   <div class="sheet">
-    <nav class="viewnav" role="tablist" aria-label="Tampilan">
-      <button data-view="2d" class="on" role="tab" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>Denah 2D</button>
-      <button data-view="side" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V5M19 21V5M5 9h14M5 14h14"/></svg>Tampak Samping</button>
-      <button data-view="3d" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg>3D</button>
-    </nav>
     <div id="viewSide" style="display:none">
       <div class="side-head">
         <div class="side-title" id="sideTitle"></div>
@@ -542,11 +499,14 @@
         <!-- Bottom Equipment / Scale Station -->
         <g filter="url(#softShadow)">
           <rect x="290" y="1244" width="76" height="76" rx="6" fill="#f8fafc" stroke="#475569" stroke-width="1.6"></rect>
-          <!-- Scale / Pedestal Icon -->
-          <circle cx="336" cy="1266" r="10" fill="#e2e8f0" stroke="#334155" stroke-width="1.6"></circle>
-          <line x1="328" y1="1266" x2="328" y2="1288" stroke="#334155" stroke-width="1.6"></line>
-          <rect x="316" y="1288" width="24" height="16" rx="2" fill="#cbd5e1" stroke="#334155" stroke-width="1.6"></rect>
-          <text x="328" y="1314" text-anchor="middle" font-size="8.5" font-weight="700" fill="#475569">TIMBANGAN</text>
+          <!-- Lift Barang -->
+          <rect x="300" y="1252" width="56" height="48" rx="2" fill="#e2e8f0" stroke="#334155" stroke-width="1.6"></rect>
+          <line x1="300" y1="1252" x2="356" y2="1300" stroke="#94a3b8" stroke-width="1.2"></line>
+          <line x1="356" y1="1252" x2="300" y2="1300" stroke="#94a3b8" stroke-width="1.2"></line>
+          <rect x="298" y="1298" width="60" height="4" fill="#f59e0b"></rect>
+          <polygon points="321,1270 328,1260 335,1270" fill="#2563eb"></polygon>
+          <polygon points="321,1282 328,1292 335,1282" fill="#2563eb"></polygon>
+          <text x="328" y="1314" text-anchor="middle" font-size="8.5" font-weight="800" fill="#334155">LIFT BARANG</text>
         </g>
 
         <!-- Bottom Sorting / Packing Zone: KOL/Affiliate & Return -->
@@ -640,9 +600,26 @@
         <div class="ov hint">Seret: putar 360° · Scroll: zoom · Klik kanan + seret: geser · Klik rak: detail</div>
       </div>
     </div>
-    <footer class="sheet-foot">
-      <span><strong>IEG Inventory Layout</strong> — Gedung J2</span>
-      <span>Jalur operasional ditandai garis kuning putus-putus &amp; panah arah sirkulasi</span>
+    <footer class="legend-foot">
+      <div class="grp">
+        <span class="lbl">Status keterisian</span>
+        <span><i class="sw dot" style="background:var(--empty)"></i>Kosong</span>
+        <span><i class="sw dot" style="background:var(--low)"></i>&lt; 50%</span>
+        <span><i class="sw dot" style="background:var(--mid)"></i>50–80%</span>
+        <span><i class="sw dot" style="background:var(--high)"></i>&gt; 80%</span>
+      </div>
+      <span class="sep"></span>
+      <div class="grp">
+        <span class="lbl">Keterangan</span>
+        <span><i class="sw" style="background:#1d4ed8;border:1px solid #1e40af"></i>Palet</span>
+        <span><i class="sw sw-pkg"></i>Paket</span>
+        <span><i class="sw sw-rack"></i>High Rack</span>
+        <span><i class="sw sw-lane"></i>Jalur Forklift</span>
+        <span><i class="sw sw-ped"></i>Pejalan Kaki</span>
+        <span><i class="sw sw-transit"></i>Transit / Sortir</span>
+        <span><i class="sw sw-door"></i>Pintu</span>
+      </div>
+      <span class="compass"><svg width="13" height="13" viewBox="0 0 24 24"><polygon points="12 2 19 21 12 17 5 21 12 2" fill="#2563eb" stroke="#1e40af" stroke-width="2"/></svg>ARAH MASUK INBOUND</span>
     </footer>
   </div>
 
@@ -855,21 +832,11 @@
   }
 
   /* ---------- Statistik ---------- */
-  function renderStats() {
-    const skus = new Set();
-    let sum = 0, full = 0;
-    for (const r of RACKS) {
-      data[r.id].forEach(it => skus.add(it.sku));
-      const o = occ(r.id); sum += Math.min(o, 1); if (o > 0.8) full++;
-    }
-    $('#mLoc').textContent = RACKS.length;
-    $('#mOcc').textContent = pct(sum / RACKS.length);
-  }
 
   /* ---------- Panel ---------- */
   const panel = $('#panel');
   const listeners = [];
-  function render() { if (selected && view === 'side' && RACK_BY_ID[selected].kind === 'pallet') sideFront = RACK_BY_ID[selected].row; paintRacks(); renderStats(); renderPanel(); renderSide(); listeners.forEach(fn => fn()); }
+  function render() { if (selected && view === 'side' && RACK_BY_ID[selected].kind === 'pallet') sideFront = RACK_BY_ID[selected].row; paintRacks(); renderPanel(); renderSide(); listeners.forEach(fn => fn()); }
   const drawer = $('#drawer');
   function renderPanel() {
     const open = !!selected || !!query || !!zoneFilter;
@@ -879,8 +846,7 @@
     panel.innerHTML = '';
   }
   $('#drawerClose').addEventListener('click', () => {
-    if (selected) return select(null);
-    query = ''; zoneFilter = ''; $('#q').value = ''; $('#qClear').style.display = 'none'; $('#zoneFilter').value = ''; render();
+    select(null);
   });
   function rackLi(r, o, extra = '') {
     return `<li data-open="${r.id}"><span><span class="code">${highlight(r.id)}</span> <span class="sub">${esc(ZONES[r.zone].short)}</span>${extra}</span>
@@ -984,26 +950,7 @@
     save(); render(); toast(`Jumlah ${it.name} diubah menjadi ${nf.format(it.qty)}`);
   });
 
-  const qInput = $('#q'), qClear = $('#qClear');
-  qInput.addEventListener('input', () => {
-    query = qInput.value.trim(); qClear.style.display = query ? 'block' : 'none';
-    selected = null; render();
-  });
-  qClear.addEventListener('click', () => { qInput.value = ''; qInput.dispatchEvent(new Event('input')); qInput.focus(); });
-  document.addEventListener('keydown', e => {
-    if (e.key === '/' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) { e.preventDefault(); qInput.focus(); }
-    if (e.key === 'Escape') { if (selected) select(null); else if (query) qClear.click(); }
-  });
-  const zf = $('#zoneFilter');
-  const ogA = document.createElement('optgroup'); ogA.label = 'Area';
-  for (const [k, z] of Object.entries(ZONES)) ogA.append(new Option(z.name, k));
-  const ogR = document.createElement('optgroup'); ogR.label = 'Row';
-  for (const row of [...new Set(RACKS.map(r => r.row))]) {
-    const r0 = RACKS.find(r => r.row === row);
-    ogR.append(new Option(`${row} · ${ZONES[r0.zone].short}`, row));
-  }
-  zf.append(ogA, ogR);
-  zf.addEventListener('change', () => { zoneFilter = zf.value; selected = null; render(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && selected) select(null); });
 
   $('#exportBtn').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify({ version: 1, layout: 'gedung-j2', exported: new Date().toISOString(), items: data }, null, 2)], { type: 'application/json' });
@@ -1134,7 +1081,7 @@
       hits.push({ id: r.id, x, y: MY(6) - 16, w, h: Y0 - MY(6) + 16 });
     }
 
-    // 5) partisi tengah, area transit, timbangan & sortir
+    // 5) partisi tengah, area transit, lift barang & sortir
     s += `<rect x="${SX(796)}" y="${MY(5)}" width="${SW(12)}" height="${5 * PXM}" fill="#475569" stroke="#1e293b"/>` + T(SX(802), MY(5) - 6, 'PARTISI', { size: 8, fill: '#475569' });
     s += `<rect x="${SX(954)}" y="${Y0 - 4}" width="${SW(218)}" height="4" fill="#bfdbfe" stroke="#2563eb"/>` +
       `<rect x="${SX(990)}" y="${MY(1.1)}" width="${SW(48)}" height="${1.1 * PXM - 4}" fill="#93c5fd" stroke="#1d4ed8"/>` +
@@ -1142,7 +1089,12 @@
       `<rect x="${SX(1110)}" y="${MY(.9)}" width="${SW(40)}" height="${.9 * PXM - 4}" fill="#bfdbfe" stroke="#1d4ed8"/>`;
     s += `<rect x="${SX(1250)}" y="${MY(.9)}" width="${SW(64)}" height="${.9 * PXM}" fill="#fee2e2" stroke="#dc2626"/>` +
       `<rect x="${SX(1244)}" y="${MY(.85)}" width="${SW(40)}" height="${.85 * PXM}" fill="#dbeafe" stroke="#2563eb"/>` +
-      `<rect x="${SX(1290)}" y="${MY(.35)}" width="${SW(30)}" height="${.35 * PXM}" fill="#e2e8f0" stroke="#334155"/><rect x="${SX(1302)}" y="${MY(1.2)}" width="4" height="${.85 * PXM}" fill="#475569"/><rect x="${SX(1294)}" y="${MY(1.3)}" width="${SW(20)}" height="3" fill="#94a3b8"/>`;
+      // lift barang: shaft + kereta lift + pintu
+      `<rect x="${SX(1244)}" y="${MY(4.5)}" width="${SW(76)}" height="${4.5 * PXM}" fill="rgba(226,232,240,.75)" stroke="#334155" stroke-width="1.5"/>` +
+      `<line x1="${SX(1244)}" y1="${MY(4.5)}" x2="${SX(1320)}" y2="${Y0}" stroke="#94a3b8"/><line x1="${SX(1320)}" y1="${MY(4.5)}" x2="${SX(1244)}" y2="${Y0}" stroke="#94a3b8"/>` +
+      `<rect x="${SX(1250)}" y="${MY(2.2)}" width="${SW(64)}" height="${2.2 * PXM}" fill="#f8fafc" stroke="#475569"/><rect x="${SX(1250)}" y="${Y0 - 3}" width="${SW(64)}" height="3" fill="#f59e0b"/>` +
+      `<polygon points="${SX(1282) - 5},${MY(3.3)} ${SX(1282)},${MY(3.3) - 7} ${SX(1282) + 5},${MY(3.3)}" fill="#2563eb"/><polygon points="${SX(1282) - 5},${MY(3.0)} ${SX(1282)},${MY(3.0) + 7} ${SX(1282) + 5},${MY(3.0)}" fill="#2563eb"/>` +
+      T(SX(1282), MY(4.5) - 6, 'LIFT BARANG', { size: 8, fill: '#334155' });
 
     // 6) office (annex utara) + staging inbound + dinding
     s += `<rect x="${SX(18)}" y="${MY(3.5)}" width="${SW(90)}" height="${3.5 * PXM}" fill="#f1f5f9" stroke="#334155" stroke-width="1.5"/>` +
@@ -1156,7 +1108,7 @@
 
     // label area di bawah lantai
     const areas = [[63, 'STAGING / OFFICE', '#9a3412'], [137, 'ADMIN', '#475569'], [439, 'AREA PALET GUDANG BESAR', '#1d4ed8'],
-      [755, 'HR G.BESAR', '#c2410c'], [849, 'HR KOL', '#1e3a8a'], [1063, 'AREA TRANSIT STAGING', '#2563eb'], [1282, 'TIMBANGAN & SORTIR', '#334155']];
+      [755, 'HR G.BESAR', '#c2410c'], [849, 'HR KOL', '#1e3a8a'], [1063, 'AREA TRANSIT STAGING', '#2563eb'], [1282, 'LIFT BARANG & SORTIR', '#334155']];
     for (const [y, txt, c] of areas) s += T(SX(y), Y0 + 54, txt, { size: 9, weight: 800, fill: c });
     s += `<line x1="${bx0}" y1="${Y0 + 76}" x2="${bx1}" y2="${Y0 + 76}" stroke="#475569" stroke-width="1.2" marker-start="url(#dimArrowS)" marker-end="url(#dimArrowS)"/>` +
       `<rect x="${(bx0 + bx1) / 2 - 150}" y="${Y0 + 67}" width="300" height="18" fill="#f8fafc"/>` +
@@ -1465,8 +1417,14 @@ function buildStatic() {
   box(512, 124, 24, 6, 16, '#38bdf8', 24);
   forklift(90, 58, 0);
   forklift(90, 1000, Math.PI / 2);
-  box(290, 1244, 76, 76, 6, '#e2e8f0');                                              // timbangan
-  box(320, 1270, 14, 14, 30, '#475569', 6); box(312, 1262, 30, 30, 3, '#cbd5e1', 36);
+  // lift barang: rangka shaft + dinding kaca + kereta lift, pintu menghadap utara (jalur)
+  const LH = 110, liftPost = mat('#475569', { metalness: 0.3, roughness: 0.5 });
+  for (const [px, pz] of [[290, 1244], [362, 1244], [290, 1316], [362, 1316]]) box(px, pz, 4, 4, LH, liftPost);
+  box(290, 1244, 76, 76, 4, liftPost, LH - 4);
+  const liftGlass = mat('#9fb3c8', { transparent: true, opacity: 0.35, roughness: 0.2 });
+  box(294, 1316, 68, 2, LH - 4, liftGlass); box(290, 1248, 2, 68, LH - 4, liftGlass); box(364, 1248, 2, 68, LH - 4, liftGlass);
+  box(294, 1250, 68, 64, 3, '#cbd5e1');                                              // lantai kereta lift
+  box(294, 1250, 68, 2, 4, '#f59e0b', 0); box(294, 1244, 3, 4, 46, '#f59e0b'); box(359, 1244, 3, 4, 46, '#f59e0b'); box(294, 1244, 68, 4, 3, '#f59e0b', 46);
   box(392, 1262, 90, 36, 26, '#dbeafe');                                             // meja sortir KOL
   box(494, 1262, 90, 36, 26, '#fee2e2');                                             // meja sortir Return
   for (const [x, z, w, d, h, c] of [[215, 990, 48, 38, 22, '#93c5fd'], [275, 990, 48, 38, 28, '#60a5fa'],
@@ -1483,7 +1441,7 @@ function buildStatic() {
   sprite('AREA TRANSIT STAGING', 382, 50, 1063, 24, { color: '#2563eb' });
   sprite('HIGH RACK RETURN', 714, 140, 1137, 22, { color: '#b91c1c' });
   sprite('SORTIR (KOL & RETURN)', 488, 46, 1282, 20, { color: '#334155' });
-  sprite('TIMBANGAN', 328, 52, 1282, 19, { color: '#475569' });
+  sprite('LIFT BARANG', 328, 128, 1282, 19, { color: '#334155' });
   sprite('JALUR UTAMA FORKLIFT', 90, 26, 520, 20, { color: '#b45309' });
 }
 
