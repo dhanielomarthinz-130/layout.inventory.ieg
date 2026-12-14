@@ -97,6 +97,13 @@
   .readout b{color:var(--accent)}
   .ov{position:absolute;background:rgba(255,255,255,.92);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;font-size:10.5px;font-weight:600;color:#334155;pointer-events:none;box-shadow:0 4px 12px rgba(15,23,42,.06)}
   .ov.legend{top:12px;left:12px;display:flex;flex-direction:column;gap:5px}
+  .ov.sim{top:12px;right:12px;width:300px;display:flex;flex-direction:column;gap:7px;padding:10px 12px}
+  .sim-title{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:700}
+  .sl{display:flex;gap:8px;align-items:flex-start}
+  .sl i{width:9px;height:9px;border-radius:50%;margin-top:3px;flex-shrink:0}
+  .sl b{display:block;font-size:11px;color:#0f172a}
+  .sl span{display:block;font-size:10.5px;font-weight:500;color:#475569}
+  .sl-hint{font-size:10.5px;color:var(--accent);font-weight:600;border-top:1px solid var(--line);padding-top:6px}
   .ov.hint{bottom:12px;left:12px;background:rgba(15,23,42,.8);color:#f8fafc;border:0;border-radius:999px;padding:6px 12px}
 
   /* Panel detail (geser dari kanan) */
@@ -387,9 +394,7 @@
         <!-- 5. AREA PALET GUDANG BESAR (3 Double Columns x 10 Rows)   -->
         <!-- ========================================================= -->
         <!-- Dimension / Header Bar -->
-        <line x1="172" y1="196" x2="606" y2="196" stroke="#334155" stroke-width="1.5" marker-start="url(#arrowDim)" marker-end="url(#arrowDim)"></line>
-        <rect x="288" y="185" width="202" height="22" rx="4" fill="#ffffff"></rect>
-        <text x="389" y="200" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1e3a8a" letter-spacing="0.03em">AREA PALET GUDANG BESAR</text>
+        
 
         <!-- Render 60 Pallet Bays programmatically via clean SVG groups -->
         <!-- Block 1: x=172..282 (2 cols of 52px + 6px gap), y=214..664 (10 rows of 42px + 3px gap) -->
@@ -581,6 +586,8 @@
         </div>
         <div class="grp">
           <span class="readout">Kamera <b id="angleReadout">–</b></span>
+          <button class="btn primary" id="btnPlay">▶ Play Simulasi</button>
+          <button class="btn" id="btnSpeed" title="Kecepatan simulasi">1×</button>
           <button class="btn active" id="btnLabels">Label: ON</button>
           <button class="btn" id="btnAuto">Auto-Putar</button>
           <button class="btn" id="btnZoomOut" title="Zoom out">−</button>
@@ -597,6 +604,7 @@
           <span><i class="sw sw-ped"></i>Jalur Pejalan Kaki</span>
           <span style="color:var(--muted);font-weight:500">Warna label kode = status keterisian</span>
         </div>
+        <div class="ov sim"><div class="sim-title">SIMULASI OPERASIONAL</div><div id="simLines"></div></div>
         <div class="ov hint">Seret: putar 360° · Scroll: zoom · Klik kanan + seret: geser · Klik rak: detail</div>
       </div>
     </div>
@@ -635,7 +643,7 @@
 
 <script>
 (() => {
-  const STORE = 'inventoryLayout.j2.v2';
+  const STORE = 'inventoryLayout.j2.v3';
 
   /* ---------- Area & lokasi (mengikuti denah Stitch Gedung J2) ---------- */
   const ZONES = {
@@ -648,8 +656,8 @@
   function buildLocations() {
     const L = [];
     const pad = n => String(n).padStart(2, '0');
-    const loc = (rowNo, pos, o) => L.push({ id: `RJ-${pad(rowNo)}-${pad(pos)}`, row: `RJ-${pad(rowNo)}`, pos, ...o });
-    // Area palet: 3 blok x 2 kolom = 6 row (RJ-01..RJ-06), tiap row 10 lokasi dari utara ke selatan
+    const loc = (rowNo, pos, o) => L.push({ id: `J2A-${pad(rowNo)}-${String(pos).padStart(3, '0')}`, row: `J2A-${pad(rowNo)}`, pos, ...o });
+    // Area palet: 3 blok x 2 kolom = 6 row (J2A-01..J2A-06), tiap row 10 lokasi dari utara ke selatan
     [['A', 172], ['B', 334], ['C', 496]].forEach(([blk, bx], b) => {
       for (let col = 0; col < 2; col++) for (let i = 0; i < 10; i++)
         loc(b * 2 + col + 1, i + 1, { zone: 'PA', kind: 'pallet', block: blk,
@@ -755,7 +763,7 @@
     clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800);
   }
   function rackMatches(r) {
-    if (zoneFilter && (zoneFilter.startsWith('RJ-') ? r.row !== zoneFilter : r.zone !== zoneFilter)) return false;
+    if (zoneFilter && (zoneFilter.startsWith('J2A-') ? r.row !== zoneFilter : r.zone !== zoneFilter)) return false;
     if (!query) return true;
     const q = query.toLowerCase();
     if (r.id.toLowerCase().includes(q)) return true;
@@ -779,18 +787,23 @@
     return g;
   }
   // Slot paket per lokasi (urut dari depan ke belakang)
+  function rackPallets(r) {                         // 2 palet per frame high rack
+    const long = r.axis === 'x' ? r.w : r.h, depth = r.axis === 'x' ? r.h : r.w;
+    const pl = Math.min(36, long / 2 - 8), pd = Math.min(36, depth - 14), c = (depth - pd) / 2;
+    return [0, 1].map(i => {
+      const a = long * (i + .5) / 2 - pl / 2;
+      return r.axis === 'x' ? { x: r.x + a, y: r.y + c, w: pl, h: pd } : { x: r.x + c, y: r.y + a, w: pd, h: pl };
+    });
+  }
   function pkgSlots(r) {
     const s = [];
     if (r.kind === 'pallet') {
       for (let row = 1; row >= 0; row--) for (let col = 0; col < 3; col++) s.push([r.x + 14 + row * 18, r.y + 3.5 + col * 11.6, 16, 10.6]);
       return s;
     }
-    const lanes = 4, laneW = (r.axis === 'x' ? r.h : r.w) / lanes, long = r.axis === 'x' ? r.w : r.h;
-    const n = Math.floor((long - 6) / 16), start = (long - n * 16) / 2;
-    for (let i = 0; i < n; i++) for (let l = 0; l < lanes; l++) {
-      const a = start + i * 16 + 2, b = l * laneW + (laneW - 12) / 2;
-      s.push(r.axis === 'x' ? [r.x + a, r.y + b, 12, 12] : [r.x + b, r.y + a, 12, 12]);
-    }
+    // 1 frame (bay) high rack = 2 posisi palet; tiap palet 2x2 paket (tampak atas)
+    for (const p of rackPallets(r)) for (let k = 0; k < 4; k++)
+      s.push([p.x + 3 + (k % 2) * (p.w / 2 - 1), p.y + 3 + (k >> 1) * (p.h / 2 - 1), p.w / 2 - 5, p.h / 2 - 5]);
     return s;
   }
   function drawRacks() {
@@ -803,11 +816,12 @@
         g.append(el('rect', { x: r.x + 3, y: r.y + 3, width: r.w - 6, height: r.h - 6, rx: 1.5, fill: '#2563eb', stroke: '#60a5fa', 'stroke-width': .6, 'pointer-events': 'none' }));
       } else {
         g.append(el('rect', { class: 'base', x: r.x, y: r.y, width: r.w, height: r.h, rx: 1, fill: '#f8fafc', stroke: '#334155', 'stroke-width': 1 }));
+        for (const p of rackPallets(r)) g.append(el('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 1.5, fill: 'none', stroke: '#2563eb', 'stroke-width': 1, 'stroke-dasharray': '3 2', 'pointer-events': 'none' }));
       }
       g.append(el('g', { class: 'pk', 'pointer-events': 'none' }));
       layer.append(g);
       const lx = r.kind === 'pallet' ? r.x + 7 : r.x + r.w / 2, ly = r.y + r.h / 2;
-      labels.append(el('text', { class: 'rlabel' + (r.kind === 'pallet' ? '' : ' dark'), 'data-id': r.id, x: lx, y: ly, style: r.kind === 'pallet' ? 'font-size:7.6px' : '' }, r.id));
+      labels.append(el('text', { class: 'rlabel' + (r.kind === 'pallet' ? '' : ' dark'), 'data-id': r.id, x: lx, y: ly, style: r.kind === 'pallet' ? 'font-size:6.3px' : '' }, r.id));
       labels.append(el('circle', { class: 'rdot', 'data-id': r.id, cx: r.x + r.w - 5, cy: r.y + 5, r: 4, stroke: '#fff', 'stroke-width': 1.4 }));
     }
     svg.querySelector('#plan').append(labels);
@@ -868,7 +882,7 @@
   }
   function renderDetail() {
     const r = RACK_BY_ID[selected], items = data[r.id], u = used(r.id), o = u / r.capacity;
-    const kind = `Row ${r.row} · lokasi ${String(r.pos).padStart(2, '0')} · ` + (r.kind === 'pallet' ? `bay palet blok ${r.block}` : `${r.levels} tier · tinggi 6.0 m`);
+    const kind = `Row ${r.row} · lokasi ${String(r.pos).padStart(3, '0')} · ` + (r.kind === 'pallet' ? `bay palet blok ${r.block}` : `${r.levels} tier · tinggi 6.0 m`);
     let html = `<button class="back" data-action="back">← Kembali</button>
       <h2>Lokasi <span class="code">${esc(r.id)}</span></h2><div class="sub">${esc(ZONES[r.zone].name)} · ${kind} · kapasitas ${nf.format(r.capacity)} unit</div>
       <div style="margin-top:12px" class="zone-row"><div class="top"><span>Terisi ${nf.format(u)} / ${nf.format(r.capacity)}</span><strong>${pct(o)}</strong></div>
@@ -1031,11 +1045,11 @@
     s += `<rect x="${bx0}" y="${MY(8) - 16}" width="${bx1 - bx0}" height="16" fill="#e2e8f0" stroke="#475569" stroke-width="1.4"/><path d="${truss}" fill="none" stroke="#64748b"/>`;
     s += `<rect x="${SX(18)}" y="${Y0}" width="${bx1 - SX(18)}" height="14" fill="url(#slabHatchS)" stroke="#334155" stroke-width="1.5"/>`;
 
-    // 1) paling belakang (sisi timur): High Rack RJ-07 & RJ-10, sisi panjang
-    for (const row of ['RJ-07', 'RJ-10']) {
+    // 1) paling belakang (sisi timur): High Rack J2A-07 & J2A-10, sisi panjang
+    for (const row of ['J2A-07', 'J2A-10']) {
       const bays = RACKS.filter(r => r.row === row).sort((a, b) => a.y - b.y);
       const xa = SX(bays[0].y), xb = SX(bays[bays.length - 1].y + bays[bays.length - 1].h);
-      s += T((xa + xb) / 2, MY(6) - 24, row === 'RJ-07' ? 'HIGH RACK GUDANG BESAR · RJ-07 (sisi timur)' : 'HIGH RACK RETURN · RJ-10 (sisi timur)', { size: 9, fill: row === 'RJ-07' ? '#c2410c' : '#b91c1c', weight: 800 });
+      s += T((xa + xb) / 2, MY(6) - 24, row === 'J2A-07' ? 'HIGH RACK GUDANG BESAR · J2A-07 (sisi timur)' : 'HIGH RACK RETURN · J2A-10 (sisi timur)', { size: 9, fill: row === 'J2A-07' ? '#c2410c' : '#b91c1c', weight: 800 });
       for (const r of bays) {
         const x = SX(r.y), w = SW(r.h);
         s += `<g opacity="${op(r)}">`;
@@ -1061,14 +1075,14 @@
     for (const r of prow(sideFront)) {
       const x = SX(r.y), w = SW(r.h);
       s += `<g opacity="${op(r)}">${stackSide(x, w, pkgCount(r))}</g>`;
-      s += T(x + w / 2, Y0 + 26, r.id, { size: 7.4, mono: true, fill: '#0f172a' }) + `<circle cx="${x + w / 2}" cy="${Y0 + 36}" r="3.2" fill="${occColor(occ(r.id))}" stroke="#fff"/>`;
+      s += T(x + w / 2, Y0 + 26, r.id, { size: 6, mono: true, fill: '#0f172a' }) + `<circle cx="${x + w / 2}" cy="${Y0 + 36}" r="3.2" fill="${occColor(occ(r.id))}" stroke="#fff"/>`;
       hits.push({ id: r.id, x, y: MY(1.9), w, h: Y0 - MY(1.9) + 40 });
     }
     s += `<line x1="${SX(213)}" y1="${MY(1.8)}" x2="${SX(665)}" y2="${MY(1.8)}" stroke="#1d4ed8" stroke-dasharray="5 4" opacity=".5"/>` +
       T(SX(668), MY(1.8) + 3, '1.8 m', { anchor: 'start', size: 8, fill: '#1d4ed8' });
 
-    // 4) High rack melintang RJ-08 & RJ-09: terlihat dari ujung barat (bay -01)
-    for (const row of ['RJ-08', 'RJ-09']) {
+    // 4) High rack melintang J2A-08 & J2A-09: terlihat dari ujung barat (bay -01)
+    for (const row of ['J2A-08', 'J2A-09']) {
       const r = RACKS.filter(x => x.row === row).sort((a, b) => a.x - b.x)[0];
       const x = SX(r.y), w = SW(r.h);
       s += `<g opacity="${op(r)}">`;
@@ -1165,8 +1179,25 @@
     }
   }
 
+  // Label row di depan masing-masing row (koordinat layar, denah landscape: x' = y, y' = 800 - x)
+  function rowTags2D() {
+    const g = el('g', { id: 'row-tags', 'pointer-events': 'none' });
+    const tag = (cx, cy, txt) => {
+      g.append(el('rect', { x: cx - 21, y: cy - 7.5, width: 42, height: 15, rx: 4, fill: '#0f172a', stroke: '#2563eb', 'stroke-width': 1 }));
+      g.append(el('text', { x: cx, y: cy + .5, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 9, 'font-weight': 800, fill: '#fff', 'font-family': 'JetBrains Mono, monospace' }, txt));
+    };
+    for (const row of new Set(RACKS.map(r => r.row))) {
+      const rs = RACKS.filter(r => r.row === row), r0 = rs[0];
+      if (r0.kind === 'pallet' || r0.axis === 'z') { const f = rs.reduce((a, b) => a.y < b.y ? a : b); tag(f.y - 20, 800 - (f.x + f.w / 2), row); }
+      else { const f = rs.reduce((a, b) => a.x < b.x ? a : b); tag(f.y + f.h / 2, 800 - f.x + 11, row); }
+    }
+    g.append(el('text', { x: 440, y: 186, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 800, fill: '#1e3a8a', 'letter-spacing': '.06em' }, 'AREA PALET GUDANG BESAR'));
+    svg.append(g);
+  }
+
   drawRacks();
   uprightTexts();
+  rowTags2D();
   render();
   setView(localStorage.getItem(VIEW_KEY) || '2d');
 })();
@@ -1236,6 +1267,8 @@ async function init() {
 
   buildStatic();
   buildRacks();
+  buildActors();
+  rowTags3D();
   applyPreset('iso', true);
   update();
 
@@ -1248,8 +1281,11 @@ async function init() {
 function loop() {
   if (looping) return;
   looping = true;
+  let last = performance.now();
   const step = () => {
     if (G.view !== '3d') { looping = false; return; }
+    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+    updateSim(dt * sim.speed);
     if (tween) tween();
     controls.update();
     renderer.render(scene, camera);
@@ -1354,17 +1390,6 @@ function box(x, z, w, d, h, color, y = 0, parent = scene) {
   m.castShadow = true; m.receiveShadow = true;
   parent.add(m); return m;
 }
-function forklift(x, z, rot = 0) {
-  const g = new THREE.Group();
-  box(-17, -12, 34, 24, 16, '#fbbf24', 4, g);                      // bodi
-  box(-11, -9, 20, 18, 4, '#334155', 20, g);                       // atap
-  for (const [px, pz] of [[-11, -9], [5, -9], [-11, 7], [5, 7]]) box(px, pz, 2, 2, 16, '#334155', 20, g);
-  box(17, -10, 4, 20, 46, '#1e293b', 0, g);                        // mast
-  box(21, -8, 18, 3, 2, '#1e293b', 1, g); box(21, 5, 18, 3, 2, '#1e293b', 1, g);   // garpu
-  for (const [px, pz] of [[-12, -14], [8, -14], [-12, 11], [8, 11]]) box(px, pz, 8, 3, 8, '#0f172a', 0, g);
-  g.position.set(x, 0, z); g.rotation.y = rot;
-  scene.add(g);
-}
 
 function buildStatic() {
   plane(-700, -500, 2200, 2400, '#e2e8f0', -6);                    // halaman
@@ -1415,8 +1440,6 @@ function buildStatic() {
   for (const [x, z, w, d] of [[210, 38, 60, 22], [290, 38, 60, 22], [650, 38, 80, 26]]) box(x, z, w, d, 20, '#e2e8f0', 0.1);
   box(498, 114, 142, 46, 24, '#f8fafc');                                             // meja admin
   box(512, 124, 24, 6, 16, '#38bdf8', 24);
-  forklift(90, 58, 0);
-  forklift(90, 1000, Math.PI / 2);
   // lift barang: rangka shaft + dinding kaca + kereta lift, pintu menghadap utara (jalur)
   const LH = 110, liftPost = mat('#475569', { metalness: 0.3, roughness: 0.5 });
   for (const [px, pz] of [[290, 1244], [362, 1244], [290, 1316], [362, 1316]]) box(px, pz, 4, 4, LH, liftPost);
@@ -1558,7 +1581,7 @@ function fillRack(o) {
     return;
   }
   const long = r.axis === 'x' ? r.w : r.h, depth = r.axis === 'x' ? r.h : r.w;
-  const nl = Math.max(2, Math.round(long / 40));
+  const nl = 2;                                          // 1 frame (bay) = 2 palet per tier
   const capTier = r.capacity / r.levels, seg = (long - 8) / nl;
   for (let lv = 1; lv <= r.levels; lv++) {
     const q = items.filter(it => it.level === lv).reduce((s, it) => s + it.qty, 0);
@@ -1599,6 +1622,230 @@ function update() {
     }
   }
   lastSelected = G.selected;
+}
+
+/* ---------- Model: forklift, operator, hand pallet ---------- */
+const MAT = {};
+function M(key, color, extra = {}) { return MAT[key] || (MAT[key] = mat(color, extra)); }
+function pkgMat() { return MAT.pkg || (MAT.pkg = new THREE.MeshStandardMaterial({ map: packageTexture(), roughness: 0.9 })); }
+function cyl(parent, r, h, m, x, y, z, axis = 'y', seg = 18) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
+  if (axis === 'z') mesh.rotation.x = Math.PI / 2;
+  if (axis === 'x') mesh.rotation.z = Math.PI / 2;
+  mesh.position.set(x, y, z); mesh.castShadow = true;
+  parent.add(mesh); return mesh;
+}
+function loadModel(parent, x = 0, y = 0) {        // palet biru + 2x2x2 paket
+  const g = new THREE.Group(); g.position.set(x, y, 0);
+  const top = pallet(g, 0, 0, 0, 22, 22, M('pal', '#1d4ed8', { roughness: 0.6 }), true);
+  packages(g, 0, top, 0, 20, 20, 8, 7.5, pkgMat());
+  parent.add(g); return g;
+}
+function makePerson({ vest = '#f97316', helmet = '#facc15', seated = false } = {}) {
+  const g = new THREE.Group();
+  const P = M('pants', '#1e293b'), S = M('skin', '#d6a06b'), V = M('vest' + vest, vest), H = M('helm' + helmet, helmet, { roughness: 0.4 }), B = M('boot', '#111827');
+  const legs = [], arms = [];
+  for (const z of [-2.2, 2.2]) {
+    const hip = new THREE.Group(); hip.position.set(0, 14, z); g.add(hip);
+    cbox(hip, 0, -7, 0, 3.2, 14, 3.2, P); cbox(hip, 0.8, -13.3, 0, 4.6, 1.6, 3.4, B);
+    legs.push(hip);
+  }
+  cbox(g, 0, 20, 0, 4.8, 12, 8.6, V);
+  cbox(g, 0, 17.5, 0, 4.9, 1.2, 8.7, M('refl', '#e5e7eb', { emissive: '#9ca3af', emissiveIntensity: 0.35 }));
+  for (const z of [-5.6, 5.6]) {
+    const sh = new THREE.Group(); sh.position.set(0, 25, z); g.add(sh);
+    cbox(sh, 0, -5, 0, 2.6, 10, 2.6, V); cbox(sh, 0, -10.6, 0, 2.2, 2.2, 2.2, S);
+    arms.push(sh);
+  }
+  const head = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), S); head.position.set(0, 29.6, 0); head.castShadow = true; g.add(head);
+  const hel = new THREE.Mesh(new THREE.SphereGeometry(3.6, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), H); hel.position.set(0, 30.4, 0); g.add(hel);
+  cbox(g, 2.2, 30.5, 0, 2.6, 0.5, 6.4, H);
+  if (seated) legs.forEach(l => { l.rotation.z = Math.PI / 2; });
+  g.userData = { legs, arms };
+  return g;
+}
+function makeForklift() {
+  const g = new THREE.Group();
+  const Y = M('fkY', '#f5b301', { roughness: 0.45 }), D = M('fkD', '#1f2937', { roughness: 0.5, metalness: 0.4 }),
+    K = M('fkK', '#0b0f17', { roughness: 0.9 }), S = M('fkS', '#6b7280', { roughness: 0.4, metalness: 0.6 });
+  for (const [x, r] of [[10, 4.6], [-13, 4]]) for (const z of [-9.5, 9.5]) { cyl(g, r, 3.4, K, x, r, z, 'z'); cyl(g, r * 0.45, 3.6, S, x, r, z, 'z'); }
+  cbox(g, -2, 8, 0, 30, 8, 18, Y);                                   // sasis
+  cbox(g, -19, 11, 0, 8, 14, 19, D);                                 // counterweight
+  cbox(g, -9, 13.5, 0, 13, 3, 16, Y);                                // kap mesin
+  cbox(g, -9, 16.2, 0, 7, 2.4, 9, K);                                // jok
+  cbox(g, -12.8, 20.5, 0, 1.6, 8, 9, K);                             // sandaran
+  const col = cbox(g, 4.5, 17, 0, 1.5, 9, 1.5, D); col.rotation.z = 0.35;
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.5, 8, 20), K); wheel.position.set(3, 21.4, 0); wheel.rotation.set(Math.PI / 2, 0.45, 0); g.add(wheel);
+  for (const [x, z] of [[5.5, -8.6], [5.5, 8.6], [-14, -8.6], [-14, 8.6]]) cbox(g, x, 26.5, z, 1.4, 25, 1.4, D);   // overhead guard
+  for (const z of [-8.6, 8.6]) cbox(g, -4.25, 39.5, z, 21, 1.4, 1.4, D);
+  for (const x of [5.5, -14]) cbox(g, x, 39.5, 0, 1.4, 1.4, 18.6, D);
+  for (let i = 0; i < 4; i++) cbox(g, -10.5 + i * 4.5, 39.6, 0, 0.8, 0.8, 17, D);
+  cyl(g, 1.3, 2.2, M('beacon', '#fb923c', { emissive: '#f97316', emissiveIntensity: 0.9 }), -10, 41.3, 0);
+  const drv = makePerson({ seated: true }); drv.position.set(-8.5, 3.5, 0); g.add(drv);
+  for (const z of [-7, 7]) cbox(g, 16, 26, z, 2.2, 48, 2.2, S);      // mast luar
+  cbox(g, 16, 49.5, 0, 2.2, 2, 16, S); cbox(g, 16, 20, 0, 1.4, 1.4, 14, S);
+  const inner = new THREE.Group(); g.add(inner);                     // mast dalam (ikut naik)
+  for (const z of [-5, 5]) cbox(inner, 17.7, 26, z, 1.6, 48, 1.6, D);
+  cbox(inner, 17.7, 49.8, 0, 1.6, 1.6, 11.6, D);
+  const carriage = new THREE.Group(); g.add(carriage);
+  cbox(carriage, 19.2, 7, 0, 1.6, 12, 18, D);
+  for (const z of [-5, 5]) cbox(carriage, 30, 0.9, z, 22, 1.4, 3.2, S);
+  const load = new THREE.Group(); carriage.add(load); loadModel(load, 30, 1.6);
+  const f = { g, carriage, inner, load, forkH: 0 };
+  setFork(f, 2);
+  return f;
+}
+function setFork(f, h) { f.forkH = h; f.carriage.position.y = h; f.inner.position.y = Math.max(0, h - 22); }
+function makeJackOperator() {                      // operator menarik hand pallet
+  const g = new THREE.Group();
+  const R = M('jack', '#dc2626', { roughness: 0.5 }), D = M('fkD', '#1f2937'), K = M('fkK', '#0b0f17');
+  for (const z of [-5, 5]) cbox(g, 0, 1.2, z, 24, 2, 3.4, R);
+  cbox(g, 13.5, 4, 0, 3, 7, 14, R);
+  cyl(g, 2, 2.4, K, 13.5, 2, 0, 'z');
+  const handle = cbox(g, 18.5, 12, 0, 1.4, 18, 1.4, D); handle.rotation.z = -0.55;
+  cbox(g, 23, 19.4, 0, 1.4, 1.4, 7, D);
+  const load = new THREE.Group(); g.add(load); loadModel(load, 0, 2.2);
+  const person = makePerson({ vest: '#facc15', helmet: '#ffffff' }); person.position.set(30, 0, 0); g.add(person);
+  person.userData.arms[0].rotation.z = -0.7; person.userData.arms[1].rotation.z = -0.7;
+  return { g, load, person };
+}
+
+/* ---------- Simulasi operasional ---------- */
+const sim = { playing: false, speed: 1, t: 0, actors: [], workers: [], ready: false };
+const TURN = 3.2;
+function turnTo(g, target, dt) {
+  let d = target - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+  const sp = TURN * dt;
+  if (Math.abs(d) <= sp) { g.rotation.y = target; return 0; }
+  g.rotation.y += Math.sign(d) * sp; return Math.abs(d) - sp;
+}
+function stepActor(a, dt) {
+  const st = a.script[a.i], g = a.obj.g;
+  const next = () => { a.i = (a.i + 1) % a.script.length; a.timer = null; };
+  a.moving = false;
+  switch (st.type) {
+    case 'say': a.say = st.text; return next();
+    case 'load': a.obj.load.visible = st.on; if (st.drop) st.drop.visible = true; return next();
+    case 'wait': if (a.timer == null) a.timer = st.t; a.timer -= dt; if (a.timer <= 0) next(); return;
+    case 'fork': { const d = st.h - a.obj.forkH, sp = 16 * dt; setFork(a.obj, Math.abs(d) <= sp ? st.h : a.obj.forkH + Math.sign(d) * sp); if (a.obj.forkH === st.h) next(); return; }
+    case 'face': if (turnTo(g, st.yaw, dt) === 0) next(); return;
+    case 'move': {
+      const dx = st.to[0] - g.position.x, dz = st.to[1] - g.position.z, dist = Math.hypot(dx, dz);
+      if (dist < 0.01) return next();
+      if (!st.reverse && turnTo(g, Math.atan2(-dz, dx), dt) > 0.4) return;
+      const sp = (st.speed || a.speed) * dt;
+      a.moving = true;
+      if (dist <= sp) { g.position.x = st.to[0]; g.position.z = st.to[1]; return next(); }
+      g.position.x += dx / dist * sp; g.position.z += dz / dist * sp;
+    }
+  }
+}
+function walkAnim(person, t, on) {
+  const { legs, arms } = person.userData, s = on ? Math.sin(t * 9) * 0.55 : 0;
+  legs[0].rotation.z = s; legs[1].rotation.z = -s;
+  return s;
+}
+
+function buildActors() {
+  // forklift aktif: inbound -> high rack -> area palet
+  const fk = makeForklift(); fk.g.position.set(94, 0, 70); fk.g.rotation.y = -Math.PI / 2; scene.add(fk.g);
+  const S = -Math.PI / 2;
+  const toInbound = [{ type: 'move', to: [90, 186] }, { type: 'move', to: [90, 135] }, { type: 'move', to: [94, 70] }, { type: 'face', yaw: S }];
+  sim.actors.push({ key: 'fk', obj: fk, speed: 55, i: 0, say: 'Siap di Staging Inbound', script: [
+    { type: 'say', text: 'Ambil palet di Staging Inbound' }, { type: 'wait', t: 0.6 }, { type: 'load', on: true }, { type: 'fork', h: 6 },
+    { type: 'say', text: 'Bawa palet inbound → High Rack J2A-07' },
+    { type: 'move', to: [90, 135] }, { type: 'move', to: [90, 186] }, { type: 'move', to: [636, 186] }, { type: 'move', to: [636, 438] },
+    { type: 'face', yaw: 0 }, { type: 'say', text: 'Simpan palet ke J2A-07-003 · tier 2' }, { type: 'fork', h: 38 },
+    { type: 'move', to: [668, 438], speed: 10 }, { type: 'fork', h: 35 }, { type: 'load', on: false },
+    { type: 'move', to: [636, 438], reverse: true, speed: 10 }, { type: 'fork', h: 6 },
+    { type: 'say', text: 'Kembali ke Staging Inbound' }, { type: 'move', to: [636, 186] }, ...toInbound, { type: 'fork', h: 2 },
+    { type: 'say', text: 'Ambil palet berikutnya di Staging Inbound' }, { type: 'wait', t: 0.6 }, { type: 'load', on: true }, { type: 'fork', h: 6 },
+    { type: 'say', text: 'Bawa palet → Area Palet Gudang Besar' },
+    { type: 'move', to: [90, 135] }, { type: 'move', to: [90, 186] }, { type: 'move', to: [308, 186] }, { type: 'move', to: [308, 596] },
+    { type: 'face', yaw: Math.PI }, { type: 'say', text: 'Taruh palet di J2A-02-009' },
+    { type: 'move', to: [290, 596], speed: 10 }, { type: 'fork', h: 2 }, { type: 'load', on: false },
+    { type: 'move', to: [308, 596], reverse: true, speed: 10 }, { type: 'fork', h: 6 },
+    { type: 'say', text: 'Kembali ke Staging Inbound' }, { type: 'move', to: [308, 186] }, ...toInbound, { type: 'fork', h: 2 }, { type: 'wait', t: 1 },
+  ] });
+  fk.load.visible = false;
+
+  // operator hand pallet: inbound -> area transit
+  const op = makeJackOperator(); op.g.position.set(55, 0, 40); op.g.rotation.y = S; scene.add(op.g);
+  const dropped = new THREE.Group(); loadModel(dropped, 0, 0); dropped.position.set(380, 0, 1012); dropped.visible = false; scene.add(dropped);
+  sim.actors.push({ key: 'op', obj: op, speed: 28, i: 0, say: 'Siap di Staging Inbound', person: op.person, script: [
+    { type: 'load', on: true }, { type: 'say', text: 'Tarik palet inbound dengan hand pallet → Area Transit' },
+    { type: 'move', to: [62, 140] }, { type: 'move', to: [62, 922] }, { type: 'move', to: [380, 922] }, { type: 'move', to: [380, 985] },
+    { type: 'say', text: 'Turunkan palet di Area Transit' }, { type: 'wait', t: 1 }, { type: 'load', on: false, drop: dropped }, { type: 'wait', t: 0.6 },
+    { type: 'say', text: 'Kembali ke Staging Inbound' },
+    { type: 'move', to: [380, 922] }, { type: 'move', to: [62, 922] }, { type: 'move', to: [62, 140] }, { type: 'move', to: [55, 40] },
+    { type: 'face', yaw: S }, { type: 'wait', t: 1 },
+  ] });
+
+  // forklift parkir di ruang bawah
+  const parked = makeForklift(); parked.load.visible = false; parked.g.position.set(100, 0, 1090); parked.g.rotation.y = Math.PI / 2; scene.add(parked.g);
+
+  // pekerja meja KOL & Return, admin inventory
+  const N = Math.PI / 2;
+  for (const [x, vest, key] of [[437, '#2563eb', 'kol'], [539, '#dc2626', 'ret']]) {
+    const p = makePerson({ vest, helmet: '#e5e7eb' }); p.position.set(x, 0, 1314); p.rotation.y = N; scene.add(p);
+    const pk = new THREE.Mesh(GEO, pkgMat()); pk.scale.set(9, 7, 9); pk.castShadow = true; scene.add(pk);
+    for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(GEO, pkgMat()); b.scale.set(9, 7, 9); b.position.set(x + 34, 3.5 + i * 7.2, 1280); b.castShadow = true; scene.add(b); }
+    sim.workers.push({ key, p, pk, x });
+  }
+  // admin berdiri di belakang meja (sisi utara), menghadap monitor & jalur
+  const admin = makePerson({ vest: '#0ea5e9', helmet: '#0ea5e9' }); admin.position.set(530, 0, 124); admin.rotation.y = -N; scene.add(admin);
+  admin.userData.arms.forEach(a => { a.rotation.z = 1.25; });
+  box(516, 140, 28, 3, 18, '#1e293b', 24); box(527, 136, 6, 6, 4, '#1e293b', 24);
+  const screenMat = new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: '#38bdf8', emissiveIntensity: 0.6 });
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(25, 15), screenMat); scr.position.set(530, 33, 139.9); scr.rotation.y = Math.PI; scene.add(scr);
+  sim.admin = { p: admin, screenMat };
+  sim.ready = true;
+  renderSimPanel();
+}
+
+const SIM_LINES = [
+  ['fk', '#f5b301', 'Forklift'], ['op', '#dc2626', 'Operator hand pallet'],
+  ['kol', '#2563eb', 'Meja KOL / Affiliate'], ['ret', '#b91c1c', 'Meja Return'], ['adm', '#0284c7', 'Admin Inventory'],
+];
+let simPanelCache = '';
+function renderSimPanel() {
+  const txt = {
+    fk: sim.actors.find(a => a.key === 'fk')?.say, op: sim.actors.find(a => a.key === 'op')?.say,
+    kol: sim.playing ? 'Sortir & packing pesanan KOL / affiliate' : 'Siap', ret: sim.playing ? 'Cek kondisi & sortir barang retur' : 'Siap',
+    adm: sim.playing ? 'Input & update data stok (putaway, transit, retur)' : 'Siap',
+  };
+  const html = SIM_LINES.map(([k, c, n]) => `<div class="sl"><i style="background:${c}"></i><div><b>${n}</b><span>${txt[k] || ''}</span></div></div>`).join('') +
+    (sim.playing ? '' : `<div class="sl-hint">Tekan ▶ Play Simulasi untuk menjalankan alur kerja</div>`);
+  if (html !== simPanelCache) { document.getElementById('simLines').innerHTML = html; simPanelCache = html; }
+}
+function updateSim(dt) {
+  if (!sim.ready) return;
+  if (sim.playing) {
+    sim.t += dt;
+    for (const a of sim.actors) {
+      stepActor(a, dt);
+      if (a.person) walkAnim(a.person, sim.t, a.moving);
+    }
+    for (const w of sim.workers) {                                    // ambil paket -> taruh -> ulang
+      const ph = (sim.t * 0.45 + (w.key === 'ret' ? 0.5 : 0)) % 1, k = ph < 0.5 ? ph * 2 : 2 - ph * 2;
+      w.pk.position.set(w.x - 22 + 44 * k, 30 + Math.sin(k * Math.PI) * 9, 1282);
+      w.p.userData.arms.forEach((a, i) => { a.rotation.z = 1.1 + Math.sin(sim.t * 3 + i) * 0.35; });
+      w.p.position.y = Math.abs(Math.sin(sim.t * 1.5)) * 0.6;
+    }
+    sim.admin.p.userData.arms.forEach((a, i) => { a.rotation.z = 1.25 + Math.sin(sim.t * 16 + i * 1.7) * 0.08; });
+    sim.admin.screenMat.emissiveIntensity = 0.5 + Math.sin(sim.t * 2.2) * 0.15;
+  }
+  renderSimPanel();
+}
+function rowTags3D() {                              // label row di depan masing-masing row
+  const front = {};
+  for (const r of G.RACKS) {
+    const f = front[r.row];
+    if (r.kind === 'pallet') { if (!f || r.y < f.y) front[r.row] = { x: r.x + r.w / 2, y: r.y, z: r.y - 16, h: 52 }; }
+    else if (r.axis === 'z') { if (!f || r.y < f.y) front[r.row] = { x: r.x + r.w / 2, y: r.y, z: r.y - 16, h: RACK_H + 22 }; }
+    else if (!f || r.x < f.xx) front[r.row] = { xx: r.x, x: r.x - 16, z: r.y + r.h / 2, h: RACK_H + 22 };
+  }
+  for (const [row, p] of Object.entries(front)) sprite(row, p.x, p.h, p.z, 13, { size: 44, color: '#ffffff', bg: '#0f172a', border: '#2563eb', weight: 800, font: 'JetBrains Mono' }, 'rack');
 }
 
 /* ---------- Interaksi ---------- */
@@ -1653,6 +1900,15 @@ function bindEvents() {
     if (controls.autoRotate) setActivePreset(null);
   });
   function stopAuto() { controls.autoRotate = false; btnAuto.classList.remove('active'); }
+  const btnPlay = document.getElementById('btnPlay'), btnSpeed = document.getElementById('btnSpeed');
+  btnPlay.addEventListener('click', () => {
+    sim.playing = !sim.playing;
+    btnPlay.textContent = sim.playing ? '❚❚ Pause' : '▶ Play Simulasi';
+  });
+  btnSpeed.addEventListener('click', () => {
+    sim.speed = sim.speed === 1 ? 2 : sim.speed === 2 ? 4 : 1;
+    btnSpeed.textContent = sim.speed + '×';
+  });
   document.getElementById('btnZoomIn').addEventListener('click', () => zoomBy(0.8));
   document.getElementById('btnZoomOut').addEventListener('click', () => zoomBy(1.25));
 }
