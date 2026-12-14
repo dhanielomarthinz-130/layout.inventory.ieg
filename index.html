@@ -98,6 +98,11 @@
   .ov{position:absolute;background:rgba(255,255,255,.92);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;font-size:10.5px;font-weight:600;color:#334155;pointer-events:none;box-shadow:0 4px 12px rgba(15,23,42,.06)}
   .ov.legend{top:12px;left:12px;display:flex;flex-direction:column;gap:5px}
   .ov.sim{top:12px;right:12px;width:300px;display:flex;flex-direction:column;gap:7px;padding:10px 12px}
+  .sim-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .sim-head button{border:1px solid var(--line2);background:#f8fafc;color:#334155;border-radius:6px;width:24px;height:22px;font:700 14px/1 Inter,system-ui,sans-serif;cursor:pointer;padding:0}
+  .sim-head button:hover{background:#e2e8f0}
+  .ov.sim.min{width:auto}
+  .ov.sim.min #simLines{display:none}
   .sim-title{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:700}
   .ov.sim{pointer-events:auto;max-height:calc(100% - 24px);overflow:auto}
   .sl{display:flex;gap:8px;align-items:flex-start;cursor:pointer;border-radius:6px;padding:3px 5px;margin:0 -5px}
@@ -612,19 +617,11 @@
           <span style="color:var(--muted);font-weight:500">Warna label kode = status keterisian</span>
         </div>
         <div class="ov follow" id="followBadge" hidden><span>🎥 Mengikuti: <b id="followName"></b></span><button id="followStop">✕ Berhenti</button></div>
-        <div class="ov sim"><div class="sim-title">SIMULASI OPERASIONAL</div><div id="simLines"></div></div>
+        <div class="ov sim" id="simPanel"><div class="sim-head"><span class="sim-title">SIMULASI OPERASIONAL</span><button id="simMin" title="Minimize" aria-label="Minimize panel simulasi">–</button></div><div id="simLines"></div></div>
         <div class="ov hint">Seret: putar 360° · Scroll: zoom · Klik kanan + seret: geser · Klik forklift / operator: ikuti kamera</div>
       </div>
     </div>
     <footer class="legend-foot">
-      <div class="grp">
-        <span class="lbl">Status keterisian</span>
-        <span><i class="sw dot" style="background:var(--empty)"></i>Kosong</span>
-        <span><i class="sw dot" style="background:var(--low)"></i>&lt; 50%</span>
-        <span><i class="sw dot" style="background:var(--mid)"></i>50–80%</span>
-        <span><i class="sw dot" style="background:var(--high)"></i>&gt; 80%</span>
-      </div>
-      <span class="sep"></span>
       <div class="grp">
         <span class="lbl">Keterangan</span>
         <span><i class="sw" style="background:#1d4ed8;border:1px solid #1e40af"></i>Palet</span>
@@ -2153,6 +2150,14 @@ function bindEvents() {
     sim.followKey === l.dataset.follow ? stopFollow() : startFollow(l.dataset.follow);
   });
   document.getElementById('followStop').addEventListener('click', stopFollow);
+  const simPanel = document.getElementById('simPanel'), simMin = document.getElementById('simMin');
+  const setSimMin = on => {
+    simPanel.classList.toggle('min', on);
+    simMin.textContent = on ? '+' : '–'; simMin.title = on ? 'Tampilkan' : 'Minimize';
+    try { localStorage.setItem('inventoryLayout.simMin', on ? '1' : '0'); } catch {}
+  };
+  setSimMin(localStorage.getItem('inventoryLayout.simMin') === '1');
+  simMin.addEventListener('click', () => setSimMin(!simPanel.classList.contains('min')));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') stopFollow(); });
   let down = null;
   el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; stopAuto(); });
