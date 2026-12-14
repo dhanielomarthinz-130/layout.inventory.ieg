@@ -19,13 +19,13 @@
   select,button,input{font:inherit}
 
   /* App bar atas: judul + navbar + aksi */
-  .appbar{position:sticky;top:0;z-index:15;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;padding:12px 24px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:#fff;border-bottom:3px solid var(--accent);box-shadow:0 6px 18px -10px rgba(15,23,42,.5)}
+  .appbar{position:sticky;top:0;z-index:15;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;padding:12px 24px;background:#111827;color:#fff;border-bottom:3px solid var(--accent);box-shadow:0 6px 18px -10px rgba(15,23,42,.5)}
   .eyebrow{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#60a5fa;display:block;margin-bottom:2px}
   .title{font-size:18px;font-weight:800;letter-spacing:-.01em;margin:0;white-space:nowrap}
   .viewnav{display:flex;gap:4px;padding:4px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px}
   .viewnav button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:8px 18px;border-radius:7px;font-weight:700;font-size:13px;color:#cbd5e1;cursor:pointer;transition:background .15s,color .15s;white-space:nowrap}
   .viewnav button:hover{background:rgba(255,255,255,.08);color:#fff}
-  .viewnav button.on{background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(37,99,235,.45)}
+  .viewnav button.on{background:#fff;color:#111827}
   .viewnav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .actions{display:flex;gap:14px;align-items:center;justify-content:flex-end}
   .tools{display:flex;gap:6px}
@@ -87,7 +87,7 @@
   #sideSvg{width:100%;height:auto;display:block}
   .side-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:11.5px;font-weight:600;color:#334155}
   /* 3D */
-  #view3d{position:relative;height:min(78vh,760px);min-height:460px;background:radial-gradient(circle at 50% 40%,#fff 0%,#eef2f7 100%);overflow:hidden}
+  #view3d{position:relative;height:min(78vh,760px);min-height:460px;background:#e5e7eb;overflow:hidden}
   #view3d canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
   #view3d canvas:active{cursor:grabbing}
   #msg3d{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--muted)}
@@ -616,7 +616,7 @@
           <span><i class="sw sw-ped"></i>Jalur Pejalan Kaki</span>
           <span style="color:var(--muted);font-weight:500">Warna label kode = status keterisian</span>
         </div>
-        <div class="ov follow" id="followBadge" hidden><span>🎥 Mengikuti: <b id="followName"></b></span><button id="followStop">✕ Berhenti</button></div>
+        <div class="ov follow" id="followBadge" hidden><span>Mengikuti: <b id="followName"></b></span><button id="followStop">✕ Berhenti</button></div>
         <div class="ov sim" id="simPanel"><div class="sim-head"><span class="sim-title">SIMULASI OPERASIONAL</span><button id="simMin" title="Minimize" aria-label="Minimize panel simulasi">–</button></div><div id="simLines"></div></div>
         <div class="ov hint">Seret: putar 360° · Scroll: zoom · Klik kanan + seret: geser · Klik forklift / operator: ikuti kamera</div>
       </div>
@@ -648,7 +648,7 @@
 
 <script>
 (() => {
-  const STORE = 'inventoryLayout.j2.v3';
+  const STORE = 'inventoryLayout.j2.v4';
 
   /* ---------- Area & lokasi (mengikuti denah Stitch Gedung J2) ---------- */
   const ZONES = {
@@ -668,15 +668,21 @@
         loc(b * 2 + col + 1, i + 1, { zone: 'PA', kind: 'pallet', block: blk,
           x: bx + col * 58, y: 216 + i * 45, w: 52, h: 41, levels: 1, capacity: 60 });
     });
-    // High rack: tiap rak = 1 row, lokasi = bay
-    const vRack = (rowNo, zone, x, ys) => ys.slice(0, -1).forEach((y, i) =>
-      loc(rowNo, i + 1, { zone, kind: 'rack', axis: 'z', x, y, w: 76, h: ys[i + 1] - y, levels: 4, capacity: 360 }));
-    const hRack = (rowNo, zone, y, xs) => xs.slice(0, -1).forEach((x, i) =>
-      loc(rowNo, i + 1, { zone, kind: 'rack', axis: 'x', x, y, w: xs[i + 1] - x, h: 58, levels: 4, capacity: 360 }));
-    vRack(7, 'GB', 676, [216, 305, 394, 483, 572, 662]);          // dinding kanan, ruang atas
-    hRack(8, 'GB', 726, [172, 288, 404, 520, 636, 752]);          // bawah ruang atas
-    hRack(9, 'KL', 820, [172, 288, 404, 520, 636, 752]);          // KOL / Affiliate
-    vRack(10, 'RT', 676, [954, 1045, 1137, 1228, 1320]);          // Return, dinding kanan ruang bawah
+    // High rack: 1 lokasi = 1 palet. Tiap frame (bay) 2 palet per tier, 4 tier.
+    // Nomor urut sepanjang row tanpa kode tier: tier 1 = 001..N, tier 2 = N+1..2N, dst.
+    const rackRow = (rowNo, zone, axis, fixed, cuts) => {
+      const nb = cuts.length - 1, N = nb * 2;
+      for (let t = 1; t <= 4; t++) for (let b = 0; b < nb; b++) for (let sl = 0; sl < 2; sl++) {
+        const bay = axis === 'z' ? { x: fixed, y: cuts[b], w: 76, h: cuts[b + 1] - cuts[b] } : { x: cuts[b], y: fixed, w: cuts[b + 1] - cuts[b], h: 58 };
+        const slot = axis === 'z' ? { x: bay.x, y: bay.y + sl * bay.h / 2, w: bay.w, h: bay.h / 2 } : { x: bay.x + sl * bay.w / 2, y: bay.y, w: bay.w / 2, h: bay.h };
+        const idx = b * 2 + sl + 1;
+        loc(rowNo, (t - 1) * N + idx, { zone, kind: 'rack', axis, tier: t, idx, bayNo: b, slot: sl, bay, ...slot, levels: 1, capacity: 90 });
+      }
+    };
+    rackRow(7, 'GB', 'z', 676, [216, 305, 394, 483, 572, 662]);     // dinding kanan, ruang atas
+    rackRow(8, 'GB', 'x', 726, [172, 288, 404, 520, 636, 752]);     // bawah ruang atas
+    rackRow(9, 'KL', 'x', 820, [172, 288, 404, 520, 636, 752]);     // KOL / Affiliate
+    rackRow(10, 'RT', 'z', 676, [954, 1045, 1137, 1228, 1320]);     // Return, dinding kanan ruang bawah
     return L;
   }
   const RACKS = buildLocations();
@@ -706,7 +712,7 @@
       const p = rnd();
       if (p > 0.08) {
         const target = p < 0.35 ? 0.15 + rnd() * 0.3 : p < 0.86 ? 0.5 + rnd() * 0.3 : 0.8 + rnd() * 0.18;
-        const n = r.kind === 'pallet' ? 1 + Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 5);
+        const n = 1 + Math.floor(rnd() * 2);
         const pool = [...CATALOG[r.zone]];
         for (let i = 0; i < n && pool.length; i++) {
           const [sku, name, unit] = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
@@ -820,14 +826,20 @@
         g.append(el('rect', { class: 'base', x: r.x, y: r.y, width: r.w, height: r.h, rx: 3, fill: '#1d4ed8', stroke: '#1e3a8a', 'stroke-width': 1.2 }));
         g.append(el('rect', { x: r.x + 3, y: r.y + 3, width: r.w - 6, height: r.h - 6, rx: 1.5, fill: '#2563eb', stroke: '#60a5fa', 'stroke-width': .6, 'pointer-events': 'none' }));
       } else {
-        g.append(el('rect', { class: 'base', x: r.x, y: r.y, width: r.w, height: r.h, rx: 1, fill: '#f8fafc', stroke: '#334155', 'stroke-width': 1 }));
-        for (const p of rackPallets(r)) g.append(el('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 1.5, fill: 'none', stroke: '#2563eb', 'stroke-width': 1, 'stroke-dasharray': '3 2', 'pointer-events': 'none' }));
+        // high rack: tiap posisi palet digambar 1 kotak berisi 4 strip (tier 1 bawah .. tier 4 atas di layar)
+        if (r.tier === 1) layer.append(el('rect', { x: r.x, y: r.y, width: r.w, height: r.h, fill: '#f8fafc', stroke: '#334155', 'stroke-width': 1, 'pointer-events': 'none' }));
+        const sw = (r.w - 4) / 4;
+        g.append(el('rect', { class: 'base', x: r.x + 2 + (r.tier - 1) * sw, y: r.y + 2, width: sw - 1, height: r.h - 4, rx: 1, fill: '#ffffff', stroke: '#94a3b8', 'stroke-width': .6 }));
       }
       g.append(el('g', { class: 'pk', 'pointer-events': 'none' }));
       layer.append(g);
-      const lx = r.kind === 'pallet' ? r.x + 7 : r.x + r.w / 2, ly = r.y + r.h / 2;
-      labels.append(el('text', { class: 'rlabel' + (r.kind === 'pallet' ? '' : ' dark'), 'data-id': r.id, x: lx, y: ly, style: r.kind === 'pallet' ? 'font-size:6.3px' : '' }, r.id));
-      labels.append(el('circle', { class: 'rdot', 'data-id': r.id, cx: r.x + r.w - 5, cy: r.y + 5, r: 4, stroke: '#fff', 'stroke-width': 1.4 }));
+      if (r.kind === 'pallet') {
+        labels.append(el('text', { class: 'rlabel', 'data-id': r.id, x: r.x + 7, y: r.y + r.h / 2, style: 'font-size:6.3px' }, r.id));
+        labels.append(el('circle', { class: 'rdot', 'data-id': r.id, cx: r.x + r.w - 5, cy: r.y + 5, r: 4, stroke: '#fff', 'stroke-width': 1.4 }));
+      } else {
+        const sw = (r.w - 4) / 4;
+        labels.append(el('text', { class: 'rlabel dark', 'data-id': r.id, x: r.x + 2 + (r.tier - .5) * sw, y: r.y + r.h / 2, style: 'font-size:5.6px;stroke-width:0' }, r.id));
+      }
     }
     svg.querySelector('#plan').append(labels);
   }
@@ -837,7 +849,8 @@
       const id = node.dataset.id, r = RACK_BY_ID[id], o = occ(id), m = rackMatches(r);
       const pk = node.querySelector('.pk');
       pk.replaceChildren();
-      const slots = pkgSlots(r);
+      if (r.kind === 'rack') node.querySelector('.base').setAttribute('fill', used(id) > 0 ? '#ecd9b6' : '#ffffff');
+      const slots = r.kind === 'rack' ? [] : pkgSlots(r);
       const n = used(id) > 0 ? Math.min(slots.length, Math.max(1, Math.round(o * slots.length))) : 0;
       for (let i = 0; i < n; i++) pk.append(pkg(...slots[i]));
       node.classList.toggle('selected', id === selected);
@@ -1013,15 +1026,25 @@
     }
     return s;
   }
-  function tierLoads(r, t, x, w, slots) {           // isi satu tier high rack (palet + 2x2 paket per slot)
-    const q = data[r.id].filter(it => it.level === t).reduce((a, it) => a + it.qty, 0);
-    const n = q > 0 ? Math.min(slots, Math.max(1, Math.round(q / (r.capacity / r.levels) * slots))) : 0;
-    const floorY = t === 1 ? Y0 : MY(1.5 * (t - 1)), slotW = (w - 8) / slots;
+  const LOC_AT = {};
+  for (const r of RACKS) if (r.kind === 'rack') LOC_AT[`${r.row}|${r.tier}|${r.idx}`] = r;
+  const tierFloor = t => t === 1 ? Y0 : MY(1.5 * (t - 1));
+  function tierLoads(r, t, x, w) {                  // isi 1 lokasi high rack = 1 palet (+ paket)
+    if (used(r.id) <= 0) return '';
+    const floorY = tierFloor(t), sx = x + 4, pw = w - 8, bw = (pw - 2) / 2;
+    const layers = occ(r.id) > 0.5 ? 2 : 1;
+    let s = palletSide(sx, floorY, pw);
+    for (let l = 0; l < layers; l++) for (let c = 0; c < 2; c++) s += pkgSide(sx + 1 + c * bw, floorY - 5 - (l + 1) * 13, bw - 1, 12.4);
+    return s;
+  }
+  function rackPos(row, p, x, w, hits) {            // 1 posisi palet: 4 tier + label kode tiap tier
     let s = '';
-    for (let j = 0; j < n; j++) {
-      const sx = x + 4 + j * slotW + 2, pw = slotW - 4, bw = (pw - 2) / 2;
-      s += palletSide(sx, floorY, pw);
-      for (let l = 0; l < 2; l++) for (let c = 0; c < 2; c++) s += pkgSide(sx + 1 + c * bw, floorY - 5 - (l + 1) * 13, bw - 1, 12.4);
+    for (let t = 1; t <= 4; t++) {
+      const L = LOC_AT[`${row}|${t}|${p.idx}`];
+      s += tierLoads(L, t, x, w);
+      const ly = t === 1 ? Y0 + 9 : MY(1.5 * (t - 1)) + 4.3;
+      s += T(x + w / 2, ly, L.id, { size: 5.2, mono: true, weight: 700, fill: t === 1 ? '#0f172a' : '#ffffff' });
+      hits.push({ id: L.id, x, y: MY(1.5 * t), w, h: tierFloor(t) - MY(1.5 * t) });
     }
     return s;
   }
@@ -1050,19 +1073,15 @@
 
     // 1) paling belakang (sisi timur): High Rack J2A-07 & J2A-10, sisi panjang
     for (const row of ['J2A-07', 'J2A-10']) {
-      const bays = RACKS.filter(r => r.row === row).sort((a, b) => a.y - b.y);
+      const bays = RACKS.filter(r => r.row === row && r.tier === 1).sort((a, b) => a.y - b.y);
       const xa = SX(bays[0].y), xb = SX(bays[bays.length - 1].y + bays[bays.length - 1].h);
       s += T((xa + xb) / 2, MY(6) - 24, row === 'J2A-07' ? 'HIGH RACK GUDANG BESAR · J2A-07 (sisi timur)' : 'HIGH RACK RETURN · J2A-10 (sisi timur)', { size: 9, fill: row === 'J2A-07' ? '#c2410c' : '#b91c1c', weight: 800 });
       for (const r of bays) {
         const x = SX(r.y), w = SW(r.h);
-        s += `<g opacity="${op(r)}">`;
-        for (let t = 1; t <= r.levels; t++) s += tierLoads(r, t, x, w, 2);
-        for (const m of [1.5, 3, 4.5, 6]) s += `<rect x="${x + 2}" y="${MY(m)}" width="${w - 4}" height="5" fill="#ea580c"/>`;
-        s += `</g>`;
-        s += `<circle cx="${x + w / 2 - 24}" cy="${MY(6) - 9}" r="3.5" fill="${occColor(occ(r.id))}" stroke="#fff"/>` + T(x + w / 2 + 4, MY(6) - 6, r.id, { size: 8.5, mono: true, fill: '#0f172a' });
-        hits.push({ id: r.id, x, y: MY(6) - 16, w, h: Y0 - MY(6) + 16 });
+        for (const m of [1.5, 3, 4.5, 6]) s += `<rect x="${x + (r.slot ? 0 : 2)}" y="${MY(m)}" width="${w - 2}" height="5" fill="#ea580c"/>`;
+        s += rackPos(row, r, x, w, hits);
       }
-      for (const r of bays) s += `<rect x="${SX(r.y) - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/>`;
+      for (const r of bays) if (r.slot === 0) s += `<rect x="${SX(r.y) - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/>`;
       s += `<rect x="${xb - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/>`;
     }
 
@@ -1086,16 +1105,13 @@
 
     // 4) High rack melintang J2A-08 & J2A-09: terlihat dari ujung barat (bay -01)
     for (const row of ['J2A-08', 'J2A-09']) {
-      const r = RACKS.filter(x => x.row === row).sort((a, b) => a.x - b.x)[0];
+      const r = RACKS.filter(x => x.row === row && x.tier === 1).sort((a, b) => a.x - b.x)[0];
       const x = SX(r.y), w = SW(r.h);
-      s += `<g opacity="${op(r)}">`;
-      for (let t = 1; t <= r.levels; t++) s += tierLoads(r, t, x, w, 1);
+      s += `<g>`;
       for (const m of [1.5, 3, 4.5, 6]) for (const ex of [x, x + w - 6]) s += `<rect x="${ex}" y="${MY(m)}" width="6" height="5" fill="#ea580c"/>`;
       s += `<rect x="${x - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/><rect x="${x + w - 2}" y="${MY(6) - 2}" width="4" height="${Y0 - MY(6) + 2}" fill="#334155"/>`;
       for (let i = 0; i < 4; i++) { const ya = MY(6) + i * (Y0 - MY(6)) / 4, yb = ya + (Y0 - MY(6)) / 4; s += `<line x1="${i % 2 ? x + w : x}" y1="${ya}" x2="${i % 2 ? x : x + w}" y2="${yb}" stroke="#64748b" stroke-width="1"/>`; }
-      s += `</g>`;
-      s += `<circle cx="${x + w / 2 - 25}" cy="${MY(6) - 9}" r="3.5" fill="${occColor(occ(r.id))}" stroke="#fff"/>` + T(x + w / 2 + 3, MY(6) - 6, r.id, { size: 8.5, mono: true, fill: '#0f172a' });
-      hits.push({ id: r.id, x, y: MY(6) - 16, w, h: Y0 - MY(6) + 16 });
+      s += `</g>` + rackPos(row, r, x, w, hits);
     }
 
     // 5) partisi tengah, area transit, lift barang & sortir
@@ -1258,8 +1274,9 @@ async function init() {
   controls.autoRotateSpeed = 1.2;
   controls.addEventListener('start', () => { setActivePreset(null); tween = null; });
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb4bccb, 1.55));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  scene.add(new THREE.HemisphereLight(0xfffaf0, 0x8d8a82, 1.45));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.1);
   sun.position.set(CX - 500, 1100, CZ + 300);
   sun.target.position.set(CX, 0, CZ);
   sun.castShadow = true;
@@ -1368,6 +1385,7 @@ function textTexture(text, { size = 44, color = '#0f172a', weight = 800, bg = 'r
   return { tex: t, ratio: w / h };
 }
 function sprite(text, x, y, z, height, opts, kind = 'area') {
+  if (kind === 'area') { height *= 0.55; opts = { ...opts, color: '#1f2937', bg: 'rgba(255,255,255,.9)', border: '#6b7280', weight: 700 }; }   // papan area: kecil & netral
   const { tex, ratio } = textTexture(text, opts);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: kind !== 'area' }));
   s.scale.set(height * ratio, height, 1);
@@ -1396,30 +1414,33 @@ function box(x, z, w, d, h, color, y = 0, parent = scene) {
 }
 
 function buildStatic() {
-  plane(-700, -500, 2200, 2400, '#e2e8f0', -6);                    // halaman
-  box(26, 108, 744, 1232, 6, '#e2e8f0', -6);                       // pelat lantai
-  plane(26, 108, 744, 1232, '#ffffff', 0.05);
+  plane(-700, -500, 2200, 2400, '#c9c7c1', -6);                    // halaman (aspal/paving)
+  box(26, 108, 744, 1232, 6, '#b9b6ae', -6);                       // pelat lantai
+  const floor = plane(26, 108, 744, 1232, '#ffffff', 0.05);           // lantai beton (tekstur)
+  floor.material = new THREE.MeshStandardMaterial({ map: concreteTexture(), roughness: 0.92 });
 
   // area luar utara: staging inbound & office
-  box(26, 18, 136, 90, 4, '#fed7aa', -4);
-  plane(26, 18, 136, 90, '#fff7ed', 0.1);
-  box(174, 18, 596, 90, 4, '#cbd5e1', -4);
-  plane(174, 18, 596, 90, '#f8fafc', 0.1);
+  box(26, 18, 136, 90, 4, '#b5b1a8', -4);
+  plane(26, 18, 136, 90, '#d6d3cc', 0.1);
+  box(174, 18, 596, 90, 4, '#b5b1a8', -4);
+  plane(174, 18, 596, 90, '#e7e5e0', 0.1);
 
   // jalur forklift (kuning) & pejalan kaki (hijau)
-  const LANE = '#fef3c7';
+  // jalur forklift: garis cat kuning di tepi (bukan blok warna), seperti lantai gudang
+  const LINE = mat('#e0b000', { roughness: 0.7 });
   for (const [x, z, w, d] of [
     [42, 114, 96, 1220], [138, 160, 626, 52], [138, 212, 34, 454], [282, 214, 52, 452], [444, 214, 52, 452],
-    [606, 212, 60, 454], [138, 666, 626, 50], [138, 896, 626, 52], [598, 948, 68, 384], [138, 1178, 460, 56]])
-    plane(x, z, w, d, LANE, 0.3);
-  plane(33, 116, 9, 1216, '#d1fae5', 0.35);
+    [606, 212, 60, 454], [138, 666, 626, 50], [138, 896, 626, 52], [598, 948, 68, 384], [138, 1178, 460, 56]]) {
+    if (w > d) { box(x, z, w, 1.6, 0.25, LINE, 0.2); box(x, z + d - 1.6, w, 1.6, 0.25, LINE, 0.2); }
+    else { box(x, z, 1.6, d, 0.25, LINE, 0.2); box(x + w - 1.6, z, 1.6, d, 0.25, LINE, 0.2); }
+  }
+  plane(33, 116, 9, 1216, '#6fae84', 0.35);                          // jalur pejalan kaki (cat hijau)
   // garis tepi jalur utama (putus-putus)
   const dash = mat('#f59e0b');
-  for (const lx of [42, 138]) for (let z = 114; z < 1334; z += 12) box(lx - 0.75, z, 1.5, 7, 0.3, dash, 0.3);
+  for (let z = 120; z < 1330; z += 16) box(89, z, 1.4, 8, 0.25, mat('#f5f5f4'), 0.2);   // garis tengah jalur utama
 
   // alas blok palet & area transit
-  for (const bx of [172, 334, 496]) plane(bx - 3, 213, 116, 452, '#eff6ff', 0.4);
-  plane(172, 954, 420, 218, '#eff6ff', 0.4);
+
   const tb = mat('#1d4ed8');
   for (const [x, z, w, d] of [[172, 954, 20, 3], [172, 954, 3, 20], [572, 954, 20, 3], [589, 954, 3, 20],
     [172, 1169, 20, 3], [172, 1152, 3, 20], [572, 1169, 20, 3], [589, 1152, 3, 20]]) box(x, z, w, d, 0.6, tb, 0.4);
@@ -1478,6 +1499,26 @@ function buildStatic() {
 /* ---------- Bay palet & high rack ---------- */
 const RACK_H = 114, TIER_H = (RACK_H - 6) / 4;   // 4 tier dalam 6.0 m
 let pkgTex = null;
+function concreteTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#cfccc5'; x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 9000; i++) {                                   // butiran beton
+    const v = 185 + Math.random() * 40 | 0;
+    x.fillStyle = `rgba(${v},${v - 3},${v - 8},${0.25 + Math.random() * 0.3})`;
+    x.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+  for (let i = 0; i < 22; i++) {                                     // noda ban / bekas pemakaian
+    x.fillStyle = `rgba(120,115,105,${0.03 + Math.random() * 0.05})`;
+    x.beginPath(); x.ellipse(Math.random() * 512, Math.random() * 512, 20 + Math.random() * 60, 8 + Math.random() * 20, Math.random() * 3, 0, 7); x.fill();
+  }
+  x.strokeStyle = 'rgba(110,105,96,.35)'; x.lineWidth = 1.5;           // nat sambungan lantai
+  x.beginPath(); x.moveTo(0, 0.75); x.lineTo(512, 0.75); x.moveTo(0.75, 0); x.lineTo(0.75, 512); x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(744 / 90, 1232 / 90);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
 function packageTexture() {
   if (pkgTex) return pkgTex;
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -1517,8 +1558,8 @@ function packages(parent, cx, y, cz, w, d, n, layerH, m) {   // 2x2 per lapis
 }
 
 // Tag lokasi: palet = stiker di lantai depan palet; high rack = label bin di beam depan tiap tier
-function tagMesh(text, h) {
-  const { tex, ratio } = textTexture(text, { size: 40, color: '#0f172a', bg: '#ffffff', border: '#0f172a', weight: 800, font: 'JetBrains Mono', pad: 10 });
+function tagMesh(text, h, bg = '#ffffff') {
+  const { tex, ratio } = textTexture(text, { size: 40, color: '#111111', bg, border: '#111111', weight: 700, font: 'JetBrains Mono', pad: 10 });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(h * ratio, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
   labelSprites.push(m);
   return m;
@@ -1527,22 +1568,19 @@ function locationTags(r, g, H) {
   const out = [];
   if (r.kind === 'pallet') {
     const col = (parseInt(r.row.slice(4), 10) - 1) % 2;                   // kolom 0 menghadap barat, kolom 1 menghadap timur
-    const m = tagMesh(r.id, 7.5), side = col ? 1 : -1;
+    const m = tagMesh(r.id, 7.5, '#f2c200'), side = col ? 1 : -1;      // stiker lantai kuning
     m.rotation.set(-Math.PI / 2, 0, side * -Math.PI / 2);
     m.position.set(side * (r.w / 2 + 6), 0.7, 0);
     g.add(m); out.push(m);
     return out;
   }
-  // sisi depan (menghadap aisle): J2A-07/J2A-10 barat, J2A-08 utara, J2A-09 selatan
+  // label bin di beam depan tier lokasi ini (menghadap aisle): J2A-07/J2A-10 barat, J2A-08 utara, J2A-09 selatan
   const face = r.axis === 'z' ? 'west' : (r.row === 'J2A-08' ? 'north' : 'south');
-  const hw = r.w / 2 - 2.5, hd = r.h / 2 - 2.5;
-  for (let t = 0; t < r.levels; t++) {
-    const y = t * TIER_H + 6, m = tagMesh(r.id, 4.6);
-    if (face === 'west') { m.rotation.y = -Math.PI / 2; m.position.set(-hw - 1.45, y, 0); }
-    else if (face === 'north') { m.rotation.y = Math.PI; m.position.set(0, y, -hd - 1.45); }
-    else m.position.set(0, y, hd + 1.45);
-    g.add(m); out.push(m);
-  }
+  const m = tagMesh(r.id, 4.6), y = -2;
+  if (face === 'west') { m.rotation.y = -Math.PI / 2; m.position.set(-(r.w / 2 - 2.5) - 1.45, y, 0); }
+  else if (face === 'north') { m.rotation.y = Math.PI; m.position.set(0, y, -(r.h / 2 - 2.5) - 1.45); }
+  else m.position.set(0, y, r.h / 2 - 2.5 + 1.45);
+  g.add(m); out.push(m);
   return out;
 }
 function buildRacks() {
@@ -1552,55 +1590,59 @@ function buildRacks() {
   scene.add(selMesh, selEdges);
   packageTexture();
 
+  const FM = {                                                          // material rangka high rack (bersama)
+    post:  mat('#334155', { roughness: 0.5, metalness: 0.35 }),
+    beam:  mat('#ea580c', { roughness: 0.55, metalness: 0.2 }),
+    brace: mat('#64748b', { roughness: 0.5, metalness: 0.3 }),
+  };
+  const frames = new Set();
   for (const r of G.RACKS) {
-    const g = new THREE.Group();
-    g.position.set(r.x + r.w / 2, 0, r.y + r.h / 2);
     const M = {
-      post:   mat('#334155', { roughness: 0.5, metalness: 0.35, transparent: true }),
-      beam:   mat('#ea580c', { roughness: 0.55, metalness: 0.2, transparent: true }),
-      brace:  mat('#64748b', { roughness: 0.5, metalness: 0.3, transparent: true }),
       pallet: mat('#1d4ed8', { roughness: 0.6, transparent: true }),
       pkg:    new THREE.MeshStandardMaterial({ map: pkgTex, roughness: 0.9, transparent: true }),
     };
-    let H;
+    const g = new THREE.Group();
+    let H, y0 = 0;
     if (r.kind === 'pallet') {
       H = 42;
+      g.position.set(r.x + r.w / 2, 0, r.y + r.h / 2);
     } else {
-      H = RACK_H;
-      const p = 5, hw = r.w / 2 - p / 2, hd = r.h / 2 - p / 2;
-      for (const sx of [-hw, hw]) for (const sz of [-hd, hd]) cbox(g, sx, H / 2, sz, p, H, p, M.post);
-      // beam depan & belakang tiap tier + beam atas
-      for (let t = 0; t <= r.levels; t++) {
-        const y = t === r.levels ? H - 2 : t * TIER_H + 6;
-        if (r.axis === 'x') for (const sz of [-hd, hd]) cbox(g, 0, y, sz, r.w - p, 4, 2.5, M.beam);
-        else for (const sx of [-hw, hw]) cbox(g, sx, y, 0, 2.5, 4, r.h - p, M.beam);
-      }
-      // bracing silang (zig-zag) di kedua frame ujung
-      const seg = 4, segH = (H - 10) / seg;
-      for (const end of [-1, 1]) for (let i = 0; i < seg; i++) {
-        const sign = i % 2 ? -1 : 1, y = 6 + segH * (i + 0.5);
-        if (r.axis === 'x') {
-          const span = r.h - p, L = Math.hypot(span, segH);
-          const m = cbox(g, end * hw, y, 0, 1.4, 1.4, L, M.brace);
-          m.rotation.x = -sign * Math.atan2(segH, span);
-        } else {
-          const span = r.w - p, L = Math.hypot(span, segH);
-          const m = cbox(g, 0, y, end * hd, L, 1.4, 1.4, M.brace);
-          m.rotation.z = sign * Math.atan2(segH, span);
-        }
-      }
+      const key = r.row + '|' + r.bayNo;
+      if (!frames.has(key)) { frames.add(key); buildFrame(r.bay, r.axis, FM); }
+      y0 = (r.tier - 1) * TIER_H + 8; H = TIER_H - 4;
+      g.position.set(r.x + r.w / 2, y0, r.y + r.h / 2);
     }
     const boxes = new THREE.Group(); g.add(boxes);
-
     const hit = new THREE.Mesh(GEO, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
-    hit.scale.set(r.w, H, r.h); hit.position.y = H / 2;
+    hit.scale.set(r.w - 2, H, r.h - 2); hit.position.y = H / 2;
     hit.userData.rackId = r.id;
     g.add(hit); hitboxes.push(hit);
     scene.add(g);
-
     const labels = locationTags(r, g, H);
-    racks3d[r.id] = { r, g, boxes, M, labels, H, mats: Object.values(M) };
+    racks3d[r.id] = { r, g, boxes, M, labels, H, y0, mats: Object.values(M) };
   }
+}
+function buildFrame(b, axis, FM) {                                     // 1 frame high rack: upright, beam tiap tier, bracing
+  const g = new THREE.Group(); g.position.set(b.x + b.w / 2, 0, b.y + b.h / 2);
+  const H = RACK_H, p = 5, hw = b.w / 2 - p / 2, hd = b.h / 2 - p / 2;
+  for (const sx of [-hw, hw]) for (const sz of [-hd, hd]) cbox(g, sx, H / 2, sz, p, H, p, FM.post);
+  for (let t = 0; t <= 4; t++) {
+    const y = t === 4 ? H - 2 : t * TIER_H + 6;
+    if (axis === 'x') for (const sz of [-hd, hd]) cbox(g, 0, y, sz, b.w - p, 4, 2.5, FM.beam);
+    else for (const sx of [-hw, hw]) cbox(g, sx, y, 0, 2.5, 4, b.h - p, FM.beam);
+  }
+  const seg = 4, segH = (H - 10) / seg;
+  for (const end of [-1, 1]) for (let i = 0; i < seg; i++) {
+    const sign = i % 2 ? -1 : 1, y = 6 + segH * (i + 0.5);
+    if (axis === 'x') {
+      const span = b.h - p, L = Math.hypot(span, segH);
+      cbox(g, end * hw, y, 0, 1.4, 1.4, L, FM.brace).rotation.x = -sign * Math.atan2(segH, span);
+    } else {
+      const span = b.w - p, L = Math.hypot(span, segH);
+      cbox(g, 0, y, end * hd, L, 1.4, 1.4, FM.brace).rotation.z = sign * Math.atan2(segH, span);
+    }
+  }
+  scene.add(g);
 }
 
 function fillRack(o) {
@@ -1609,7 +1651,7 @@ function fillRack(o) {
   const items = G.data[r.id];
   if (r.kind === 'pallet') {
     const pw = r.w - 4, pd = r.h - 4;
-    if (simReserved(r.id, 1, 0)) return;                                 // dikosongkan untuk simulasi
+    if (simReserved(r.id)) return;                                       // dikosongkan untuk simulasi
     const top = pallet(boxes, 0, 0, 0, pw, pd, M.pallet, true);         // palet selalu ada
     const q = items.reduce((s, it) => s + it.qty, 0);
     if (q <= 0) return;
@@ -1617,23 +1659,12 @@ function fillRack(o) {
     packages(boxes, 0, top, 0, pw - 2, pd - 2, n, 7.6, M.pkg);
     return;
   }
-  const long = r.axis === 'x' ? r.w : r.h, depth = r.axis === 'x' ? r.h : r.w;
-  const nl = 2;                                          // 1 frame (bay) = 2 palet per tier
-  const capTier = r.capacity / r.levels, seg = (long - 8) / nl;
-  for (let lv = 1; lv <= r.levels; lv++) {
-    const q = items.filter(it => it.level === lv).reduce((s, it) => s + it.qty, 0);
-    if (q <= 0) continue;
-    const n = Math.min(nl, Math.max(1, Math.round(q / capTier * nl)));
-    const y0 = (lv - 1) * TIER_H + 8;
-    for (let i = 0; i < n; i++) {
-      if (simReserved(r.id, lv, i)) continue;                         // slot diisi palet simulasi
-      const c = -long / 2 + 4 + seg * (i + 0.5);
-      const cx = r.axis === 'x' ? c : 0, cz = r.axis === 'x' ? 0 : c;
-      const pw = r.axis === 'x' ? seg - 4 : depth - 8, pd = r.axis === 'x' ? depth - 8 : seg - 4;
-      const top = pallet(boxes, cx, y0, cz, pw, pd, M.pallet, r.axis !== 'x');
-      packages(boxes, cx, top, cz, pw - 2, pd - 2, 8, 9, M.pkg);           // 2 lapis paket per palet
-    }
-  }
+  // high rack: 1 lokasi = 1 palet
+  const q = items.reduce((s2, it) => s2 + it.qty, 0);
+  if (q <= 0 || simReserved(r.id)) return;
+  const pw = r.w - (r.axis === 'x' ? 6 : 10), pd = r.h - (r.axis === 'x' ? 10 : 6);
+  const top = pallet(boxes, 0, 0, 0, pw, pd, M.pallet, r.axis !== 'x');
+  packages(boxes, 0, top, 0, pw - 2, pd - 2, Math.min(8, Math.max(1, Math.round(q / r.capacity * 8))), 9, M.pkg);
 }
 
 function update() {
@@ -1641,18 +1672,18 @@ function update() {
   const filtering = G.filtering;
   for (const o of Object.values(racks3d)) {
     fillRack(o);
-    const tint = colorOf(G.occColor(G.occ(o.r.id)));
+
     const dim = filtering && !G.rackMatches(o.r);
     for (const m of o.mats) { m.opacity = dim ? 0.12 : 1; m.depthWrite = !dim; }
-    for (const l of o.labels) { l.material.color.copy(tint); l.material.opacity = dim ? 0.2 : 1; }
+    for (const l of o.labels) l.material.opacity = dim ? 0.2 : 1;
   }
   const sel = G.selected && racks3d[G.selected];
   selMesh.visible = selEdges.visible = !!sel;
   if (sel) {
-    const s = [sel.r.w + 8, sel.H + 18, sel.r.h + 8];
-    for (const m of [selMesh, selEdges]) { m.scale.set(...s); m.position.set(sel.g.position.x, s[1] / 2, sel.g.position.z); }
+    const s = [sel.r.w + 6, sel.H + 6, sel.r.h + 6];
+    for (const m of [selMesh, selEdges]) { m.scale.set(...s); m.position.set(sel.g.position.x, sel.y0 + s[1] / 2 - 2, sel.g.position.z); }
     if (G.selected !== lastSelected && G.view === '3d') {
-      const t = new THREE.Vector3(sel.g.position.x, sel.H / 2, sel.g.position.z);
+      const t = new THREE.Vector3(sel.g.position.x, sel.y0 + sel.H / 2, sel.g.position.z);
       const off = camera.position.clone().sub(controls.target);
       if (off.length() > 900) off.setLength(900);
       flyTo(t, t.clone().add(off));
@@ -1766,9 +1797,9 @@ function makeCartOperator() {                    // operator picking mendorong t
 /* ---------- Simulasi operasional ---------- */
 const sim = { playing: false, speed: 1, t: 0, actors: [], workers: [], ready: false };
 const TURN = 3.2;
-function turnTo(g, target, dt) {
+function turnTo(g, target, dt, rate = TURN) {
   let d = target - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
-  const sp = TURN * dt;
+  const sp = rate * dt;
   if (Math.abs(d) <= sp) { g.rotation.y = target; return 0; }
   g.rotation.y += Math.sign(d) * sp; return Math.abs(d) - sp;
 }
@@ -1781,7 +1812,7 @@ function stepActor(a, dt) {
     case 'reset': st.show.forEach(o => { o.visible = true; }); st.hide.forEach(o => { o.visible = false; }); return next();
     case 'lock': if (sim.lift && sim.lift !== a.key) { a.say = 'Menunggu Lift Barang kosong…'; return; } sim.lift = a.key; return next();
     case 'unlock': if (sim.lift === a.key) sim.lift = null; return next();
-    case 'scan': a.busy = true; if (a.timer == null) a.timer = st.t; a.timer -= dt; if (a.timer <= 0) { a.busy = false; next(); } return;
+    case 'scan': a.busy = true; if (a.timer == null) a.timer = st.t * (0.7 + Math.random() * 0.8); a.timer -= dt; if (a.timer <= 0) { a.busy = false; next(); } return;
     case 'pick': case 'put': {
       const o = a.obj; a.busy = true; a.timer = (a.timer || 0) + dt;
       if (a.timer < 0.9) return;
@@ -1793,23 +1824,29 @@ function stepActor(a, dt) {
     }
     case 'lift': { const c = st.car.position, d = st.h - c.y, sp = 16 * dt; c.y = Math.abs(d) <= sp ? st.h : c.y + Math.sign(d) * sp; if (c.y === st.h) next(); return; }
     case 'load': a.obj.load.visible = st.on; if (st.drop) st.drop.visible = true; if (st.hide) st.hide.visible = false; return next();
-    case 'wait': if (a.timer == null) a.timer = st.t; a.timer -= dt; if (a.timer <= 0) next(); return;
-    case 'fork': { const d = st.h - a.obj.forkH, sp = 16 * dt; setFork(a.obj, Math.abs(d) <= sp ? st.h : a.obj.forkH + Math.sign(d) * sp); if (a.obj.forkH === st.h) next(); return; }
-    case 'face': if (turnTo(g, st.yaw, dt) === 0) next(); return;
+    case 'wait': if (a.timer == null) a.timer = st.t * (0.75 + Math.random() * 0.7); a.timer -= dt; if (a.timer <= 0) next(); return;
+    case 'fork': { const d = st.h - a.obj.forkH, sp = 9 * dt; setFork(a.obj, Math.abs(d) <= sp ? st.h : a.obj.forkH + Math.sign(d) * sp); if (a.obj.forkH === st.h) next(); return; }
+    case 'face': a.v = 0; if (turnTo(g, st.yaw, dt, a.turn) === 0) next(); return;
     case 'move': {
       const dx = st.to[0] - g.position.x, dz = st.to[1] - g.position.z, dist = Math.hypot(dx, dz);
       if (dist < 0.01) return next();
-      if (!st.reverse && turnTo(g, Math.atan2(-dz, dx), dt) > 0.4) return;
-      const sp = (st.speed || a.speed) * dt;
+      // gerak natural: belok dulu bila sudut besar, percepat di awal, lambat di tikungan & saat berhenti
+      if (!st.reverse && turnTo(g, Math.atan2(-dz, dx), dt, a.turn) > 0.35) { a.v = Math.max(0, (a.v || 0) - a.speed * 3 * dt); return; }
+      const max = st.speed || a.speed, acc = max * (a.acc || 1.1), nx = a.script[(a.i + 1) % a.script.length];
+      const vEnd = nx && nx.type === 'move' && !st.speed ? max * 0.35 : 0;
+      a.v = Math.min(max, (a.v || 0) + acc * dt, Math.sqrt(vEnd * vEnd + 2 * acc * dist) + 0.5);
+      const sp = a.v * dt;
       a.moving = true;
-      if (dist <= sp) { g.position.x = st.to[0]; g.position.z = st.to[1]; return next(); }
+      if (dist <= sp) { g.position.x = st.to[0]; g.position.z = st.to[1]; if (vEnd === 0) a.v = 0; return next(); }
       g.position.x += dx / dist * sp; g.position.z += dz / dist * sp;
     }
   }
 }
-function walkAnim(person, t, on) {
-  const { legs, arms } = person.userData, s = on ? Math.sin(t * 9) * 0.55 : 0;
+function walkAnim(person, t, on, swingArms) {
+  const { legs, arms } = person.userData, s = on ? Math.sin(t * 8.5) * 0.5 : 0;
   legs[0].rotation.z = s; legs[1].rotation.z = -s;
+  if (swingArms) { arms[0].rotation.z = -s * 0.7; arms[1].rotation.z = s * 0.7; }
+  person.position.y = on ? Math.abs(Math.sin(t * 8.5)) * 0.5 : 0;
   return s;
 }
 
@@ -1820,7 +1857,7 @@ function buildActors() {
   const tierY = lv => (lv - 1) * TIER_H + 8;
   const s1 = palletAt(85, 0, 55), s2 = palletAt(118, 0, 55), opPal = palletAt(55, 0, 40);
   for (const [x, z] of [[85, 25], [118, 25], [30, 72]]) palletAt(x, 0, z);                // antrian palet berikutnya
-  const z07 = simSlot('J2A-07-003').z, z10 = simSlot('J2A-10-002').z, x09 = simSlot('J2A-09-004').x;
+  const z07 = simSlot('J2A-07-015').z, z10 = simSlot('J2A-10-020').z, x09 = simSlot('J2A-09-018').x;
   const d07 = palletAt(692, tierY(2), z07, false), d02 = palletAt(260, 0, 596.5, false);
   const d10 = palletAt(692, tierY(3), z10, false), d09 = palletAt(x09, tierY(2), 866, false);
   const dropped = palletAt(380, 0, 1012, false);
@@ -1837,7 +1874,7 @@ function buildActors() {
     { type: 'reset', show: [s1, s2], hide: [d07, d02] },
     { type: 'say', text: 'Ambil palet produk di Staging Inbound' }, ...pickStaging(85, 55, s1),
     { type: 'say', text: 'Bawa palet inbound → High Rack J2A-07' },
-    { type: 'move', to: [90, 186] }, { type: 'move', to: [636, 186] }, { type: 'move', to: [636, z07] }, ...putRack(z07, 660, 2, 'J2A-07-003', d07),
+    { type: 'move', to: [90, 186] }, { type: 'move', to: [636, 186] }, { type: 'move', to: [636, z07] }, ...putRack(z07, 660, 2, 'J2A-07-015', d07),
     { type: 'say', text: 'Kembali ke Staging Inbound' }, { type: 'move', to: [636, 186] }, { type: 'move', to: [118, 186] },
     { type: 'say', text: 'Ambil palet produk berikutnya' }, ...pickStaging(118, 55, s2),
     { type: 'say', text: 'Bawa palet → Area Palet Gudang Besar' },
@@ -1858,13 +1895,13 @@ function buildActors() {
   sim.actors.push({ key: 'fk2', obj: fk2, speed: 50, i: 0, say: 'Siap di Area Transit', script: [
     { type: 'reset', show: [p1, p2], hide: [d10, d09] },
     ...takeTransit(1120, p1),
-    { type: 'say', text: 'Bawa palet retur → High Rack Return J2A-10' }, { type: 'move', to: [636, z10] }, ...putRack(z10, 660, 3, 'J2A-10-002', d10),
+    { type: 'say', text: 'Bawa palet retur → High Rack Return J2A-10' }, { type: 'move', to: [636, z10] }, ...putRack(z10, 660, 3, 'J2A-10-020', d10),
     ...takeTransit(1148, p2),
     { type: 'say', text: 'Bawa palet → High Rack KOL / Affiliate J2A-09' },
     { type: 'move', to: [634, 916] }, { type: 'move', to: [x09, 916] }, { type: 'face', yaw: N },
-    { type: 'say', text: 'Naikkan palet ke J2A-09-004 · tier 2' }, { type: 'fork', h: tierY(2) + 3 },
+    { type: 'say', text: 'Naikkan palet ke J2A-09-018 · tier 2' }, { type: 'fork', h: tierY(2) + 3 },
     { type: 'move', to: [x09, 896], speed: 10 }, { type: 'fork', h: tierY(2) - 1.6 }, { type: 'load', on: false, drop: d09 },
-    { type: 'say', text: 'Lokasi J2A-09-004 terisi palet' }, { type: 'move', to: [x09, 916], reverse: true, speed: 10 }, { type: 'fork', h: 6 },
+    { type: 'say', text: 'Lokasi J2A-09-018 terisi palet' }, { type: 'move', to: [x09, 916], reverse: true, speed: 10 }, { type: 'fork', h: 6 },
     { type: 'say', text: 'Kembali ke Area Transit' }, { type: 'move', to: [634, 916] }, { type: 'move', to: [634, 1120] }, { type: 'wait', t: 1.5 },
   ] });
 
@@ -1885,17 +1922,18 @@ function buildActors() {
   cbox(car, 0, 1.5, 0, 68, 3, 64, M('liftFloor', '#cbd5e1', { metalness: 0.3 }));
   for (const [x, z, sx, sz] of [[-33, 0, 2, 64], [33, 0, 2, 64], [0, 31, 68, 2]]) cbox(car, x, 9, z, sx, 12, sz, M('liftRail', '#94a3b8', { metalness: 0.5 }));
   const liftPal = new THREE.Group(); loadModel(liftPal, 0, 0); liftPal.position.set(0, 3, -6); liftPal.rotation.y = -Math.PI / 2; liftPal.visible = false; car.add(liftPal);
-  const lp = palletAt(330, 0, 1150);
-  const op2 = makeJackOperator(); op2.g.position.set(330, 0, 1150); op2.g.rotation.y = S; scene.add(op2.g); op2.load.visible = false;
+  const lp = palletAt(330, 0, 1125);                                     // titik ambil = titik antre (di luar area depan lift)
+  const op2 = makeJackOperator(); op2.g.position.set(330, 0, 1125); op2.g.rotation.y = S; scene.add(op2.g); op2.load.visible = false;
   sim.actors.push({ key: 'op2', obj: op2, speed: 26, i: 0, say: 'Siap di Area Transit', person: op2.person, script: [
     { type: 'reset', show: [lp], hide: [liftPal] }, { type: 'face', yaw: S },
     { type: 'say', text: 'Angkat palet produk di Area Transit' }, { type: 'wait', t: 1 }, { type: 'load', on: true, hide: lp },
-    { type: 'say', text: 'Tarik palet ke Lift Barang' }, { type: 'move', to: [330, 1190] }, { type: 'lock' }, { type: 'say', text: 'Masuk ke Lift Barang' }, { type: 'move', to: [328, 1210] }, { type: 'move', to: [328, 1276] },
+    { type: 'lock' }, { type: 'say', text: 'Tarik palet ke Lift Barang' }, { type: 'move', to: [330, 1190] }, { type: 'move', to: [328, 1210] }, { type: 'move', to: [328, 1276] },
     { type: 'say', text: 'Turunkan palet di dalam lift' }, { type: 'wait', t: 0.8 }, { type: 'load', on: false, drop: liftPal },
     { type: 'move', to: [328, 1208], reverse: true }, { type: 'say', text: 'Lift naik → lantai Produksi' }, { type: 'wait', t: 0.6 },
     { type: 'lift', car, h: 96 }, { type: 'say', text: 'Palet diterima Produksi · lift turun' }, { type: 'wait', t: 1 },
-    { type: 'reset', show: [], hide: [liftPal] }, { type: 'lift', car, h: 0 }, { type: 'unlock' },
-    { type: 'say', text: 'Kembali ke Area Transit' }, { type: 'move', to: [330, 1150] }, { type: 'wait', t: 1 },
+    { type: 'reset', show: [], hide: [liftPal] }, { type: 'lift', car, h: 0 },
+    { type: 'say', text: 'Kembali ke Area Transit' }, { type: 'move', to: [330, 1125] }, { type: 'face', yaw: S },
+    { type: 'unlock' }, { type: 'wait', t: 1 },
   ] });
 
   const carton = (x, y, z, s = 1) => { const b = new THREE.Mesh(GEO, pkgMat()); b.scale.set(9 * s, 7 * s, 9 * s); b.position.set(x, y, z); b.castShadow = true; scene.add(b); return b; };
@@ -1905,14 +1943,14 @@ function buildActors() {
   const pk2 = makeCartOperator(); pk2.person.userData.arms.forEach(a => { a.rotation.z = 0.9; });
   pk2.g.position.set(230, 0, 902); pk2.g.rotation.y = N; scene.add(pk2.g);
   sim.actors.push({ key: 'pick2', obj: pk2, speed: 24, i: 0, say: 'Siap di High Rack KOL', person: pk2.person, script: [
-    { type: 'face', yaw: N }, { type: 'say', text: 'Picking kardus di J2A-09-001 · tier 1' }, { type: 'pick', n: 6 },
+    { type: 'face', yaw: N }, { type: 'say', text: 'Picking kardus di J2A-09-001' }, { type: 'pick', n: 6 },
     { type: 'say', text: 'Antar barang ke Lift Barang untuk Produksi' }, { type: 'move', to: [150, 902] }, { type: 'move', to: [150, 1210] }, { type: 'move', to: [250, 1210] },
-    { type: 'lock' }, { type: 'say', text: 'Masuk ke Lift Barang' }, { type: 'move', to: [328, 1210] }, { type: 'move', to: [328, 1258] },
+    { type: 'say', text: 'Antre di samping Lift Barang' }, { type: 'face', yaw: E }, { type: 'lock' }, { type: 'say', text: 'Masuk ke Lift Barang' }, { type: 'move', to: [328, 1210] }, { type: 'move', to: [328, 1258] },
     { type: 'say', text: 'Pindahkan kardus ke dalam lift' }, { type: 'put', target: carBoxes },
     { type: 'move', to: [328, 1206], reverse: true }, { type: 'say', text: 'Lift naik → replenish Produksi' }, { type: 'wait', t: 0.6 },
     { type: 'lift', car, h: 96 }, { type: 'say', text: 'Barang diterima Produksi · lift turun' }, { type: 'wait', t: 1 },
-    { type: 'reset', show: [], hide: carBoxes }, { type: 'lift', car, h: 0 }, { type: 'unlock' },
-    { type: 'say', text: 'Kembali ke High Rack KOL' }, { type: 'move', to: [250, 1210] }, { type: 'move', to: [150, 1210] }, { type: 'move', to: [150, 902] }, { type: 'move', to: [230, 902] }, { type: 'wait', t: 0.5 },
+    { type: 'reset', show: [], hide: carBoxes }, { type: 'lift', car, h: 0 },
+    { type: 'say', text: 'Kembali ke High Rack KOL' }, { type: 'move', to: [250, 1210] }, { type: 'move', to: [150, 1210] }, { type: 'unlock' }, { type: 'move', to: [150, 902] }, { type: 'move', to: [230, 902] }, { type: 'wait', t: 0.5 },
   ] });
 
   // ---- Pekerja cek stok di area High Rack (scan tiap bay)
@@ -1926,14 +1964,14 @@ function buildActors() {
   };
   sim.checkers = [];
   const ck1 = makeChecker('#9333ea'); ck1.position.set(200, 0, 712); ck1.rotation.y = E;
-  const bays08 = [[230, 'J2A-08-001'], [346, 'J2A-08-002'], [578, 'J2A-08-004']];
+  const bays08 = [[230, 'J2A-08-001/002'], [346, 'J2A-08-003/004'], [578, 'J2A-08-007/008']];
   sim.actors.push({ key: 'chk', obj: { g: ck1 }, speed: 16, i: 0, say: 'Siap cek stok', person: ck1, script: [
     ...bays08.flatMap(([x, id]) => [{ type: 'say', text: `Menuju ${id}` }, { type: 'move', to: [x, 712] }, { type: 'face', yaw: S },
       { type: 'say', text: `Scan & hitung stok ${id}` }, { type: 'scan', t: 2.2 }]),
     { type: 'say', text: 'Cek stok J2A-08 selesai · ulang dari awal' }, { type: 'move', to: [200, 712] }, { type: 'wait', t: 1 },
   ] });
   const ck2 = makeChecker('#c026d3'); ck2.position.set(560, 0, 902); ck2.rotation.y = W;
-  const bays09 = [[520, 'J2A-09-004'], [462, 'J2A-09-003'], [380, 'J2A-09-002']];
+  const bays09 = [[578, 'J2A-09-007/008'], [462, 'J2A-09-005/006'], [346, 'J2A-09-003/004']];
   sim.actors.push({ key: 'chk2', obj: { g: ck2 }, speed: 16, i: 0, say: 'Siap cek stok', person: ck2, script: [
     ...bays09.flatMap(([x, id]) => [{ type: 'say', text: `Menuju ${id}` }, { type: 'move', to: [x, 902] }, { type: 'face', yaw: N },
       { type: 'say', text: `Scan & hitung stok ${id}` }, { type: 'scan', t: 2.2 }]),
@@ -1945,8 +1983,8 @@ function buildActors() {
   sim.actors.push({ key: 'pick', obj: pk, speed: 24, i: 0, say: 'Siap di Area Palet', person: pk.person, script: [
     { type: 'say', text: 'Menuju lokasi picking J2A-04-006' }, { type: 'move', to: [470, 461.5] }, { type: 'face', yaw: W },
     { type: 'say', text: 'Picking kardus dari J2A-04-006 ke troli' }, { type: 'pick', n: 6 },
-    { type: 'say', text: 'Bawa barang untuk replenish → J2A-08-003' }, { type: 'move', to: [470, 696] }, { type: 'move', to: [462, 696] }, { type: 'face', yaw: S },
-    { type: 'say', text: 'Replenish J2A-08-003 · tier 1' }, { type: 'put' },
+    { type: 'say', text: 'Bawa barang untuk replenish → J2A-08-005' }, { type: 'move', to: [470, 696] }, { type: 'move', to: [462, 696] }, { type: 'face', yaw: S },
+    { type: 'say', text: 'Replenish J2A-08-005 · tier 1' }, { type: 'put' },
     { type: 'say', text: 'Replenish selesai · kembali ke Area Palet' }, { type: 'move', to: [470, 696] }, { type: 'move', to: [470, 232] }, { type: 'face', yaw: S }, { type: 'wait', t: 1 },
   ] });
 
@@ -2046,18 +2084,19 @@ function renderSimPanel() {
     kol: sim.playing ? kolTxt : 'Siap', ret: sim.playing ? retTxt : 'Siap',
     adm: sim.playing ? 'Input putaway, transit & retur · update stok' : 'Siap',
   };
-  const html = SIM_LINES.map(([k, c, n]) => `<div class="sl${sim.followKey === k ? ' on' : ''}" data-follow="${k}" title="Klik untuk mengikuti dengan kamera"><i style="background:${c}"></i><div><b>${n}</b><span>${txt[k] || ''}</span></div><em>${sim.followKey === k ? '● LIVE' : '🎥'}</em></div>`).join('') +
+  const html = SIM_LINES.map(([k, c, n]) => `<div class="sl${sim.followKey === k ? ' on' : ''}" data-follow="${k}" title="Klik untuk mengikuti dengan kamera"><i style="background:${c}"></i><div><b>${n}</b><span>${txt[k] || ''}</span></div><em>${sim.followKey === k ? 'Diikuti' : 'Ikuti'}</em></div>`).join('') +
     (sim.playing ? '' : `<div class="sl-hint">Tekan ▶ Play Simulasi · klik nama / model untuk mengikuti kamera</div>`);
   if (html !== simPanelCache) { document.getElementById('simLines').innerHTML = html; simPanelCache = html; }
 }
 function updateSim(dt) {
   if (!sim.ready) return;
+  if (!sim.tuned) { sim.tuned = true; for (const a of sim.actors) if (a.key === 'fk' || a.key === 'fk2') { a.turn = 1.7; a.acc = 0.7; } else a.turn = 3.6; }
   if (sim.playing) {
     sim.t += dt;
     const t = sim.t;
     for (const a of sim.actors) {
       stepActor(a, dt);
-      if (a.person) walkAnim(a.person, t, a.moving);
+      if (a.person) walkAnim(a.person, t + (a.phase || (a.phase = Math.random() * 9)), a.moving, (a.key === 'chk' || a.key === 'chk2') && !a.busy);
     }
     // KOL: lihat PC -> masukkan barang ke kardus -> kardus tertutup siap kirim (siklus 6 dtk)
     { const k = sim.kol, c = (t % 6) / 6; sim.kolStage = c < 0.3 ? 0 : c < 0.75 ? 1 : 2;
@@ -2090,7 +2129,7 @@ function updateSim(dt) {
     // Pekerja cek stok: angkat scanner saat scan
     for (const a of sim.actors) if (a.key === 'chk' || a.key === 'chk2') {
       const arms = a.person.userData.arms;
-      arms[1].rotation.z = a.busy ? 1.5 + Math.sin(t * 2) * 0.25 : 0.2; arms[0].rotation.z = a.busy ? 0.9 : 0.5;
+      if (a.busy) { arms[1].rotation.z = 1.5 + Math.sin(t * 2) * 0.25; arms[0].rotation.z = 0.9; } else if (!a.moving) { arms[1].rotation.z = 0.15; arms[0].rotation.z = 0.5; }
       a.person.userData.beam.visible = a.busy && Math.sin(t * 20) > -0.2;
     }
     // Operator picking: tangan bergerak saat ambil/taruh kardus
@@ -2106,15 +2145,10 @@ function updateSim(dt) {
 }
 const TOP_SORT = 26;
 // slot yang diisi oleh simulasi (dikosongkan dulu di rak agar palet antaran terlihat)
-function simReserved(id, lv, slot) {
-  const R = { 'J2A-07-003': [2, 0], 'J2A-10-002': [3, 1], 'J2A-09-004': [2, 1], 'J2A-02-009': [1, 0] }[id];
-  return !!R && R[0] === lv && R[1] === slot;
+function simReserved(id) {
+  return id === 'J2A-07-015' || id === 'J2A-10-020' || id === 'J2A-09-018' || id === 'J2A-02-009';
 }
-function simSlot(id) {
-  const r = G.RACK_BY_ID[id], slot = { 'J2A-07-003': 0, 'J2A-10-002': 1, 'J2A-09-004': 1 }[id];
-  const long = r.axis === 'x' ? r.w : r.h, c = -long / 2 + 4 + (long - 8) / 2 * (slot + 0.5);
-  return r.axis === 'x' ? { x: r.x + r.w / 2 + c, z: r.y + r.h / 2 } : { x: r.x + r.w / 2, z: r.y + r.h / 2 + c };
-}
+function simSlot(id) { const r = G.RACK_BY_ID[id]; return { x: r.x + r.w / 2, z: r.y + r.h / 2 }; }
 function rowTags3D() {                              // label row di depan masing-masing row
   const front = {};
   for (const r of G.RACKS) {
@@ -2123,7 +2157,7 @@ function rowTags3D() {                              // label row di depan masing
     else if (r.axis === 'z') { if (!f || r.y < f.y) front[r.row] = { x: r.x + r.w / 2, y: r.y, z: r.y - 16, h: RACK_H + 22 }; }
     else if (!f || r.x < f.xx) front[r.row] = { xx: r.x, x: r.x - 16, z: r.y + r.h / 2, h: RACK_H + 22 };
   }
-  for (const [row, p] of Object.entries(front)) sprite(row, p.x, p.h, p.z, 13, { size: 44, color: '#ffffff', bg: '#0f172a', border: '#2563eb', weight: 800, font: 'JetBrains Mono' }, 'rack');
+  for (const [row, p] of Object.entries(front)) sprite(row, p.x, p.h, p.z, 9, { size: 44, color: '#111111', bg: '#f2c200', border: '#111111', weight: 700, font: 'JetBrains Mono' }, 'rack');
 }
 
 /* ---------- Interaksi ---------- */
