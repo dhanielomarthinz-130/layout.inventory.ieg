@@ -1210,6 +1210,15 @@
       if (r0.kind === 'pallet' || r0.axis === 'z') { const f = rs.reduce((a, b) => a.y < b.y ? a : b); tag(f.y - 20, 800 - (f.x + f.w / 2), row); }
       else { const f = rs.reduce((a, b) => a.x < b.x ? a : b); tag(f.y + f.h / 2, 800 - f.x + 11, row); }
     }
+    // Pickface KOL / Affiliate: pick bin bertumpuk (tanpa rak) di samping Lift Barang
+    { const x0 = 160.5, bw = 11, cols = 11;
+      g.append(el('rect', { x: 1255, y: 800 - (x0 + cols * bw + 3), width: 65, height: cols * bw + 6, rx: 3, fill: 'rgba(219,234,254,.55)', stroke: '#e0b000', 'stroke-width': 1.2, 'stroke-dasharray': '4 2' }));
+      for (const z0 of [1258, 1302]) for (let c = 0; c < cols; c++) {
+        g.append(el('rect', { x: z0, y: 800 - (x0 + (c + 1) * bw) + 0.6, width: 15, height: bw - 1.2, rx: 1.2, fill: '#3b78c4', stroke: '#1e3a8a', 'stroke-width': .6 }));
+        g.append(el('rect', { x: z0 + 3, y: 800 - (x0 + (c + 1) * bw) + 3, width: 9, height: bw - 6, rx: .8, fill: ['#f472b6', '#facc15', '#a3e635', '#38bdf8', '#fb923c'][(c * 3 + z0) % 5], opacity: .9 }));
+      }
+      const tx = el('text', { x: 0, y: 0, transform: `translate(1287.5 ${800 - (x0 + cols * bw / 2)}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 7.5, 'font-weight': 800, fill: '#1e3a8a', 'letter-spacing': '.04em' }, 'PICKFACE KOL / AFFILIATE');
+      g.append(tx); }
     g.append(el('text', { x: 440, y: 186, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 800, fill: '#1e3a8a', 'letter-spacing': '.06em' }, 'AREA PALET GUDANG BESAR'));
     svg.append(g);
   }
@@ -1287,6 +1296,7 @@ async function init() {
 
   buildStatic();
   buildRacks();
+  buildPickface();
   buildActors();
   rowTags3D();
   applyPreset('iso', true);
@@ -1693,6 +1703,42 @@ function update() {
   lastSelected = G.selected;
 }
 
+/* ---------- Pickface KOL / Affiliate: pick bin bertumpuk tanpa rak (samping Lift Barang) ---------- */
+const PF = { x0: 160.5, cols: 11, bw: 11, bd: 15, bh: 7.5, lv: 4, rows: [{ z0: 1302, face: -1 }, { z0: 1258, face: 1 }], aisleZ: 1287.5 };
+function instBoxes(list, material, color) {
+  const im = new THREE.InstancedMesh(GEO, material, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
+  list.forEach((b, i) => { p.set(b[0], b[1], b[2]); s.set(b[3], b[4], b[5]); m4.compose(p, q, s); im.setMatrixAt(i, m4); if (color) im.setColorAt(i, c.set(b[6])); });
+  im.castShadow = true; im.receiveShadow = true; scene.add(im); return im;
+}
+function buildPickface() {
+  const bins = [], labels = [], items = [];
+  const PROD = ['#f472b6', '#facc15', '#a3e635', '#38bdf8', '#f8fafc', '#fb923c', '#c084fc', '#ef4444', '#2dd4bf', '#e5e7eb'];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const row of PF.rows) for (let c = 0; c < PF.cols; c++) for (let l = 0; l < PF.lv; l++) {
+    const cx = PF.x0 + c * PF.bw + PF.bw / 2, zc = row.z0 + PF.bd / 2, y = l * PF.bh, f = row.face;
+    const w = PF.bw - 0.6, d = PF.bd - 0.4, zf = zc + f * d / 2, zb = zc - f * d / 2;
+    bins.push([cx, y + 0.3, zc, w, 0.6, d]);                                    // alas
+    for (const s of [-1, 1]) bins.push([cx + s * (w / 2 - 0.3), y + PF.bh / 2, zc, 0.6, PF.bh - 0.4, d]);   // sisi
+    bins.push([cx, y + PF.bh / 2, zb - f * 0.3, w, PF.bh - 0.4, 0.6]);           // belakang
+    bins.push([cx, y + 1.9, zf + f * 0.3, w, 3.2, 0.6]);                         // bibir depan (rendah, terbuka untuk ambil)
+    labels.push([cx, y + 1.9, zf + f * 0.65, 5, 1.8, 0.1]);
+    // isi produk: beberapa barang kecil tersusun dari belakang
+    const n = 4 + Math.floor(rnd() * 6), col = PROD[Math.floor(rnd() * PROD.length)], hb = 2.8 + rnd() * 1.8;
+    for (let k = 0; k < n; k++) {
+      const ix = (k % 3) - 1, iz = Math.floor(k / 3);
+      const h = hb + rnd() * 0.5;
+      items.push([cx + ix * 3.1, y + 0.6 + h / 2, zb + f * (2.2 + iz * 3.5), 2.8, h, 3.2, col]);
+    }
+  }
+  instBoxes(bins, M('pickbin', '#3a7bd5', { roughness: 0.5 }));
+  instBoxes(labels, M('binLbl', '#f8fafc', { roughness: 0.8 }));
+  instBoxes(items, M('pfItem', '#ffffff', { roughness: 0.7 }), true);
+  // marka lantai kuning keliling area pickface
+  const Y = M('pfLine', '#e0b000'), x1 = PF.x0 - 3, x2 = PF.x0 + PF.cols * PF.bw + 3, z1 = 1255, z2 = 1320;
+  for (const [x, z, w, d] of [[x1, z1, x2 - x1, 1.2], [x1, z2 - 1.2, x2 - x1, 1.2], [x2 - 1.2, z1, 1.2, z2 - z1]]) box(x, z, w, d, 0.25, Y, 0.05);
+  sprite('PICKFACE KOL / AFFILIATE', PF.x0 + PF.cols * PF.bw / 2, 44, PF.aisleZ, 13, { color: '#1e3a8a' });
+}
+
 /* ---------- Model: forklift, operator, hand pallet ---------- */
 const MAT = {};
 function M(key, color, extra = {}) { return MAT[key] || (MAT[key] = mat(color, extra)); }
@@ -1840,6 +1886,9 @@ const ARR_KF = [                                   // ry negatif = menghadap sto
   [0.85, pz({ ry: 0.1, a0: 0.25, a1: 0.25, hp: -0.15, hy: 0.3 })],
   [1.00, pz({ ry: 0, a0: 0.2, a1: 0.2, hp: -0.2 })],
 ];
+// raih pick bin per tingkat tumpukan (0 = bawah ... 3 = atas)
+const REACH_KF = [{ sp: -0.6, a0: 1.1, a1: 1.25, cr: 0.6, hp: -0.4 }, { sp: -0.5, a0: 1.0, a1: 1.3, cr: 0.2, hp: -0.4 }, { sp: -0.15, a0: 1.2, a1: 1.45, hp: -0.1 }, { sp: 0.05, a0: 1.0, a1: 2.15, hp: 0.35 }]
+  .map(r => [[0, pz({ sp: -0.05, a0: 0.4, a1: 0.4 })], [0.35, pz(r)], [0.55, pz({ ...r, a1: r.a1 + 0.15 })], [0.75, pz(r)], [1, pz({ sp: -0.05, a0: 0.5, a1: 0.9 })]]);
 // pick / put kardus ke troli: jongkok-raih-angkat
 const PICK_KF = [
   [0.00, pz({ sp: -0.1, a0: 1.0, a1: 1.0 })],
@@ -1930,7 +1979,7 @@ function stepActor(a, dt) {
     case 'scan': a.busy = true; if (a.timer == null) a.timer = st.t * (0.7 + Math.random() * 0.8); a.timer -= dt; if (a.timer <= 0) { a.busy = false; next(); } return;
     case 'pick': case 'put': {
       const o = a.obj; a.busy = true; a.timer = (a.timer || 0) + dt;
-      if (a.timer < 0.9) return;
+      if (a.timer < (st.dur || 0.9)) return;
       a.timer = 0; o.count += st.type === 'pick' ? 1 : -1;
       o.cartons.forEach((m, i) => { m.visible = i < o.count; });
       if (st.target) st.target.forEach((m, i) => { m.visible = i < st.target.length - o.count; });
@@ -2069,6 +2118,27 @@ function buildActors() {
     { type: 'say', text: 'Kembali ke High Rack KOL' }, { type: 'move', to: [250, 1210] }, { type: 'move', to: [150, 1210] }, { type: 'unlock' }, { type: 'move', to: [150, 902] }, { type: 'move', to: [230, 902] }, { type: 'wait', t: 0.5 },
   ] });
 
+  // ---- Operator picking di Pickface KOL / Affiliate (pick bin samping Lift Barang)
+  const pf = makeCartOperator();
+  pf.cartons.forEach(m => { m.visible = false; });
+  const tote = new THREE.Group(); tote.position.set(3, 6, 0); pf.g.add(tote);
+  const TB = M('pickbin', '#3a7bd5', { roughness: 0.5 });
+  cbox(tote, 0, 0.3, 0, 16, 0.6, 12, TB);
+  for (const [x, z, sx, sz] of [[-7.7, 0, 0.6, 12], [7.7, 0, 0.6, 12], [0, -5.7, 16, 0.6], [0, 5.7, 16, 0.6]]) cbox(tote, x, 3.5, z, sx, 6, sz, TB);
+  pf.cartons = [['#f472b6', -4, -2.5], ['#facc15', 3, -2.5], ['#38bdf8', -4, 2.5], ['#a3e635', 3, 2.5]].map(([c, x, z]) => { const m = cbox(tote, x, 2.2, z, 4.5, 3.2, 4, M('pfi' + c, c)); m.visible = false; return m; });
+  pf.g.position.set(170, 0, PF.aisleZ); pf.g.rotation.y = E; scene.add(pf.g);
+  const pcx = c => PF.x0 + c * PF.bw + PF.bw / 2 + 20;                         // posisi troli agar operator tepat di depan kolom c
+  sim.actors.push({ key: 'pf', obj: pf, speed: 20, i: 0, say: 'Siap di Pickface KOL', person: pf.person, script: [
+    { type: 'say', text: 'Terima picklist pesanan KOL / Affiliate' }, { type: 'wait', t: 1.2 },
+    { type: 'say', text: 'Picking bin kolom 2 · tumpukan bawah' }, { type: 'move', to: [pcx(1), PF.aisleZ] }, { type: 'pick', n: 1, lv: 0, side: 1, dur: 2 },
+    { type: 'say', text: 'Picking bin kolom 4 · tumpukan atas' }, { type: 'move', to: [pcx(3), PF.aisleZ] }, { type: 'pick', n: 2, lv: 3, side: -1, dur: 2 },
+    { type: 'say', text: 'Picking bin kolom 6 · tumpukan 2' }, { type: 'move', to: [pcx(5), PF.aisleZ] }, { type: 'pick', n: 3, lv: 1, side: 1, dur: 2 },
+    { type: 'say', text: 'Picking bin kolom 9 · tumpukan 3' }, { type: 'move', to: [pcx(8), PF.aisleZ] }, { type: 'pick', n: 4, lv: 2, side: -1, dur: 2 },
+    { type: 'say', text: 'Picking selesai · keluar dari lorong' }, { type: 'move', to: [170, PF.aisleZ], reverse: true, speed: 12 },
+    { type: 'say', text: 'Tote diserahkan ke packer Meja KOL' }, { type: 'wait', t: 2.5 }, { type: 'reset', show: [], hide: pf.cartons },
+  ] });
+  pf.count = 0;
+
   // ---- Pekerja cek stok di area High Rack (scan tiap bay)
   const makeChecker = vest => {
     const p = makePerson({ vest, helmet: '#ffffff' });
@@ -2159,7 +2229,7 @@ function buildActors() {
     const m = screen(x, 32, 139.9, 23, 13, Math.PI, i === 1 ? '#a78bfa' : '#38bdf8');
     sim.admins.push({ p: a, m, ph: i * 1.3 });
   });
-  sim.follow = { fk: fk.g, fk2: fk2.g, op: op.g, op2: op2.g, pick: pk.g, pick2: pk2.g, chk: ck1, chk2: ck2, arr: sim.arrangers[0].p, kol: kolP, ret: retP, adm: sim.admins[1].p };
+  sim.follow = { pf: pf.g, fk: fk.g, fk2: fk2.g, op: op.g, op2: op2.g, pick: pk.g, pick2: pk2.g, chk: ck1, chk2: ck2, arr: sim.arrangers[0].p, kol: kolP, ret: retP, adm: sim.admins[1].p };
   for (const [k, o] of Object.entries(sim.follow)) o.traverse(m => { m.userData.followKey = k; });
   sim.ready = true;
   renderSimPanel();
@@ -2187,7 +2257,7 @@ function updateFollow() {
 }
 
 const SIM_LINES = [
-  ['fk', '#f5b301', 'Forklift 1 · ruang atas'], ['fk2', '#d97706', 'Forklift 2 · ruang bawah'], ['op', '#dc2626', 'Operator hand pallet'], ['op2', '#7c3aed', 'Operator Lift Barang → Produksi'], ['pick', '#16a34a', 'Operator picking · replenish'], ['pick2', '#0d9488', 'Operator picking → Lift → Produksi'], ['chk', '#9333ea', 'Cek stok High Rack J2A-08'], ['chk2', '#c026d3', 'Cek stok High Rack J2A-09'], ['arr', '#ea580c', 'Pekerja Area Palet (2 orang)'],
+  ['fk', '#f5b301', 'Forklift 1 · ruang atas'], ['fk2', '#d97706', 'Forklift 2 · ruang bawah'], ['op', '#dc2626', 'Operator hand pallet'], ['op2', '#7c3aed', 'Operator Lift Barang → Produksi'], ['pick', '#16a34a', 'Operator picking · replenish'], ['pick2', '#0d9488', 'Operator picking → Lift → Produksi'], ['pf', '#1d4ed8', 'Picker Pickface KOL / Affiliate'], ['chk', '#9333ea', 'Cek stok High Rack J2A-08'], ['chk2', '#c026d3', 'Cek stok High Rack J2A-09'], ['arr', '#ea580c', 'Pekerja Area Palet (2 orang)'],
   ['kol', '#2563eb', 'Meja KOL / Affiliate'], ['ret', '#b91c1c', 'Meja Return'], ['adm', '#0284c7', 'Admin Inventory (3 orang)'],
 ];
 let simPanelCache = '';
@@ -2196,7 +2266,7 @@ function renderSimPanel() {
   const kolTxt = ['Cek pesanan di PC', 'Packing barang ke kardus', 'Tutup kardus & label kirim'][sim.kolStage || 0];
   const retTxt = ['Buka kardus paket retur', 'Unboxing & cek kondisi barang', 'Pisahkan barang hasil cek'][sim.retStage || 0];
   const txt = {
-    fk: say('fk'), fk2: say('fk2'), op: say('op'), op2: say('op2'), pick: say('pick'), pick2: say('pick2'), chk: say('chk'), chk2: say('chk2'), arr: sim.playing ? 'Menyusun kardus di palet J2A-01' : 'Siap',
+    fk: say('fk'), fk2: say('fk2'), op: say('op'), op2: say('op2'), pick: say('pick'), pick2: say('pick2'), pf: say('pf'), chk: say('chk'), chk2: say('chk2'), arr: sim.playing ? 'Menyusun kardus di palet J2A-01' : 'Siap',
     kol: sim.playing ? kolTxt : 'Siap', ret: sim.playing ? retTxt : 'Siap',
     adm: sim.playing ? 'Input putaway, transit & retur · update stok' : 'Siap',
   };
@@ -2258,6 +2328,15 @@ function updateSim(dt) {
       const p = a.person;
       if (a.busy) applyPose(p, kf(((a.timer || 0) / 0.9) % 1, PICK_KF), null);
       else { p.userData.spine.rotation.z = a.moving ? -0.12 : -0.04; p.userData.arms.forEach(ar => { ar.rotation.z = 0.9; }); p.userData.head.rotation.z = 0; }
+    }
+    // Picker pickface: menghadap bin, jongkok / menjangkau sesuai tinggi tumpukan
+    for (const a of sim.actors) if (a.key === 'pf') {
+      const p = a.person, st = a.script[a.i], picking = a.busy && st.type === 'pick';
+      let want = 0;
+      if (picking) { const wy = st.side > 0 ? -Math.PI / 2 : Math.PI / 2, cy = a.obj.g.rotation.y; want = Math.atan2(Math.sin(wy - cy), Math.cos(wy - cy)); }
+      p.rotation.y += (want - p.rotation.y) * Math.min(1, dt * 6);
+      if (picking) applyPose(p, kf(Math.min(1, (a.timer || 0) / (st.dur || 0.9)), REACH_KF[st.lv]), null);
+      else { p.userData.spine.rotation.z = a.moving ? -0.12 : -0.05; p.userData.arms.forEach(ar => { ar.rotation.z = 0.9; }); p.userData.head.rotation.z = 0; }
     }
     // Operator hand pallet: condong ke depan saat menarik
     for (const a of sim.actors) if (a.key === 'op' || a.key === 'op2') { const sp = a.person.userData.spine; sp.rotation.z += ((a.moving ? -0.16 : -0.03) - sp.rotation.z) * Math.min(1, dt * 5); }
