@@ -1104,7 +1104,7 @@
     }
 
     // 5) partisi tengah, area transit, lift barang & sortir
-    s += `<rect x="${SX(796)}" y="${MY(5)}" width="${SW(12)}" height="${5 * PXM}" fill="#475569" stroke="#1e293b"/>` + T(SX(802), MY(5) - 6, 'PARTISI', { size: 8, fill: '#475569' });
+    s += `<rect x="${SX(796)}" y="${MY(7)}" width="${SW(12)}" height="${7 * PXM}" fill="#475569" stroke="#1e293b"/>` + T(SX(802), MY(7) - 5, 'PARTISI', { size: 8, fill: '#475569' });
     s += `<rect x="${SX(954)}" y="${Y0 - 4}" width="${SW(218)}" height="4" fill="#bfdbfe" stroke="#2563eb"/>` +
       `<rect x="${SX(990)}" y="${MY(1.1)}" width="${SW(48)}" height="${1.1 * PXM - 4}" fill="#93c5fd" stroke="#1d4ed8"/>` +
       `<rect x="${SX(1050)}" y="${MY(1.4)}" width="${SW(50)}" height="${1.4 * PXM - 4}" fill="#60a5fa" stroke="#1d4ed8"/>` +
@@ -1437,7 +1437,7 @@ function buildStatic() {
   box(21, 1335, 23, T, WH, WALL); box(136, 1335, 639, T, WH, WALL);                // selatan (pintu keluar)
   box(21, 103, T, 1242, WH, WALL);                                                   // barat
   box(765, 103, T, 19, WH, WALL); box(765, 184, T, 1161, WH, WALL);                // timur (pintu kanan atas)
-  box(26, 796, 18, 12, 70, '#475569'); box(136, 796, 634, 12, 70, '#475569');     // partisi tengah
+  box(26, 796, 18, 12, 132, '#475569'); box(136, 796, 634, 12, 132, '#475569');     // partisi tengah
   // dinding office
   const OW = mat('#cbd5e1');
   box(170, 14, 604, 8, 60, OW); box(170, 14, 8, 94, 60, OW); box(766, 14, 8, 94, 60, OW);
@@ -1755,11 +1755,15 @@ function stepActor(a, dt) {
   switch (st.type) {
     case 'say': a.say = st.text; return next();
     case 'reset': st.show.forEach(o => { o.visible = true; }); st.hide.forEach(o => { o.visible = false; }); return next();
+    case 'lock': if (sim.lift && sim.lift !== a.key) { a.say = 'Menunggu Lift Barang kosong…'; return; } sim.lift = a.key; return next();
+    case 'unlock': if (sim.lift === a.key) sim.lift = null; return next();
+    case 'scan': a.busy = true; if (a.timer == null) a.timer = st.t; a.timer -= dt; if (a.timer <= 0) { a.busy = false; next(); } return;
     case 'pick': case 'put': {
       const o = a.obj; a.busy = true; a.timer = (a.timer || 0) + dt;
       if (a.timer < 0.9) return;
       a.timer = 0; o.count += st.type === 'pick' ? 1 : -1;
       o.cartons.forEach((m, i) => { m.visible = i < o.count; });
+      if (st.target) st.target.forEach((m, i) => { m.visible = i < st.target.length - o.count; });
       if (st.type === 'pick' ? o.count >= st.n : o.count <= 0) { a.busy = false; next(); }
       return;
     }
@@ -1862,15 +1866,56 @@ function buildActors() {
   sim.actors.push({ key: 'op2', obj: op2, speed: 26, i: 0, say: 'Siap di Area Transit', person: op2.person, script: [
     { type: 'reset', show: [lp], hide: [liftPal] }, { type: 'face', yaw: S },
     { type: 'say', text: 'Angkat palet produk di Area Transit' }, { type: 'wait', t: 1 }, { type: 'load', on: true, hide: lp },
-    { type: 'say', text: 'Tarik palet ke Lift Barang' }, { type: 'move', to: [330, 1205] }, { type: 'move', to: [328, 1210] }, { type: 'move', to: [328, 1276] },
+    { type: 'say', text: 'Tarik palet ke Lift Barang' }, { type: 'move', to: [330, 1190] }, { type: 'lock' }, { type: 'say', text: 'Masuk ke Lift Barang' }, { type: 'move', to: [328, 1210] }, { type: 'move', to: [328, 1276] },
     { type: 'say', text: 'Turunkan palet di dalam lift' }, { type: 'wait', t: 0.8 }, { type: 'load', on: false, drop: liftPal },
     { type: 'move', to: [328, 1208], reverse: true }, { type: 'say', text: 'Lift naik → lantai Produksi' }, { type: 'wait', t: 0.6 },
     { type: 'lift', car, h: 96 }, { type: 'say', text: 'Palet diterima Produksi · lift turun' }, { type: 'wait', t: 1 },
-    { type: 'reset', show: [], hide: [liftPal] }, { type: 'lift', car, h: 0 },
+    { type: 'reset', show: [], hide: [liftPal] }, { type: 'lift', car, h: 0 }, { type: 'unlock' },
     { type: 'say', text: 'Kembali ke Area Transit' }, { type: 'move', to: [330, 1150] }, { type: 'wait', t: 1 },
   ] });
 
   const carton = (x, y, z, s = 1) => { const b = new THREE.Mesh(GEO, pkgMat()); b.scale.set(9 * s, 7 * s, 9 * s); b.position.set(x, y, z); b.castShadow = true; scene.add(b); return b; };
+  // ---- Operator picking ke Lift Barang: High Rack KOL J2A-09-001 -> lift -> replenish Produksi
+  const carBoxes = [];
+  for (const [x, y, z] of [[-10, 6.5, -6], [0, 6.5, -6], [10, 6.5, -6], [-5, 6.5, 6], [5, 6.5, 6], [0, 14, 0]]) { const c = cbox(car, x, y, z, 9, 7, 9, pkgMat()); c.visible = false; carBoxes.push(c); }
+  const pk2 = makeCartOperator(); pk2.person.userData.arms.forEach(a => { a.rotation.z = 0.9; });
+  pk2.g.position.set(230, 0, 902); pk2.g.rotation.y = N; scene.add(pk2.g);
+  sim.actors.push({ key: 'pick2', obj: pk2, speed: 24, i: 0, say: 'Siap di High Rack KOL', person: pk2.person, script: [
+    { type: 'face', yaw: N }, { type: 'say', text: 'Picking kardus di J2A-09-001 · tier 1' }, { type: 'pick', n: 6 },
+    { type: 'say', text: 'Antar barang ke Lift Barang untuk Produksi' }, { type: 'move', to: [150, 902] }, { type: 'move', to: [150, 1210] }, { type: 'move', to: [250, 1210] },
+    { type: 'lock' }, { type: 'say', text: 'Masuk ke Lift Barang' }, { type: 'move', to: [328, 1210] }, { type: 'move', to: [328, 1258] },
+    { type: 'say', text: 'Pindahkan kardus ke dalam lift' }, { type: 'put', target: carBoxes },
+    { type: 'move', to: [328, 1206], reverse: true }, { type: 'say', text: 'Lift naik → replenish Produksi' }, { type: 'wait', t: 0.6 },
+    { type: 'lift', car, h: 96 }, { type: 'say', text: 'Barang diterima Produksi · lift turun' }, { type: 'wait', t: 1 },
+    { type: 'reset', show: [], hide: carBoxes }, { type: 'lift', car, h: 0 }, { type: 'unlock' },
+    { type: 'say', text: 'Kembali ke High Rack KOL' }, { type: 'move', to: [250, 1210] }, { type: 'move', to: [150, 1210] }, { type: 'move', to: [150, 902] }, { type: 'move', to: [230, 902] }, { type: 'wait', t: 0.5 },
+  ] });
+
+  // ---- Pekerja cek stok di area High Rack (scan tiap bay)
+  const makeChecker = vest => {
+    const p = makePerson({ vest, helmet: '#ffffff' });
+    const arm = p.userData.arms[1];
+    cbox(arm, 0, -11.5, 0, 2.4, 3.6, 4.2, M('scanner', '#111827'));
+    const beam = cbox(arm, 0, -18, 0, 0.5, 10, 0.5, M('beam', '#ef4444', { emissive: '#ef4444', emissiveIntensity: 1.2 })); beam.visible = false;
+    const tab = cbox(p.userData.arms[0], 1.2, -11, 0, 1, 6, 5, M('tablet', '#1e293b', { emissive: '#38bdf8', emissiveIntensity: 0.3 }));
+    p.userData.beam = beam; scene.add(p); return p;
+  };
+  sim.checkers = [];
+  const ck1 = makeChecker('#9333ea'); ck1.position.set(200, 0, 712); ck1.rotation.y = E;
+  const bays08 = [[230, 'J2A-08-001'], [346, 'J2A-08-002'], [578, 'J2A-08-004']];
+  sim.actors.push({ key: 'chk', obj: { g: ck1 }, speed: 16, i: 0, say: 'Siap cek stok', person: ck1, script: [
+    ...bays08.flatMap(([x, id]) => [{ type: 'say', text: `Menuju ${id}` }, { type: 'move', to: [x, 712] }, { type: 'face', yaw: S },
+      { type: 'say', text: `Scan & hitung stok ${id}` }, { type: 'scan', t: 2.2 }]),
+    { type: 'say', text: 'Cek stok J2A-08 selesai · ulang dari awal' }, { type: 'move', to: [200, 712] }, { type: 'wait', t: 1 },
+  ] });
+  const ck2 = makeChecker('#c026d3'); ck2.position.set(560, 0, 902); ck2.rotation.y = W;
+  const bays09 = [[520, 'J2A-09-004'], [462, 'J2A-09-003'], [380, 'J2A-09-002']];
+  sim.actors.push({ key: 'chk2', obj: { g: ck2 }, speed: 16, i: 0, say: 'Siap cek stok', person: ck2, script: [
+    ...bays09.flatMap(([x, id]) => [{ type: 'say', text: `Menuju ${id}` }, { type: 'move', to: [x, 902] }, { type: 'face', yaw: N },
+      { type: 'say', text: `Scan & hitung stok ${id}` }, { type: 'scan', t: 2.2 }]),
+    { type: 'say', text: 'Cek stok J2A-09 selesai · ulang dari awal' }, { type: 'move', to: [560, 902] }, { type: 'wait', t: 1 },
+  ] });
+
   // ---- Operator picking untuk replenish: area palet J2A-04-006 -> High Rack J2A-08-003 tier 1
   const pk = makeCartOperator(); pk.g.position.set(470, 0, 232); pk.g.rotation.y = S; scene.add(pk.g);
   sim.actors.push({ key: 'pick', obj: pk, speed: 24, i: 0, say: 'Siap di Area Palet', person: pk.person, script: [
@@ -1936,7 +1981,7 @@ function buildActors() {
     const m = screen(x, 32, 139.9, 23, 13, Math.PI, i === 1 ? '#a78bfa' : '#38bdf8');
     sim.admins.push({ p: a, m, ph: i * 1.3 });
   });
-  sim.follow = { fk: fk.g, fk2: fk2.g, op: op.g, op2: op2.g, pick: pk.g, arr: sim.arrangers[0].p, kol: kolP, ret: retP, adm: sim.admins[1].p };
+  sim.follow = { fk: fk.g, fk2: fk2.g, op: op.g, op2: op2.g, pick: pk.g, pick2: pk2.g, chk: ck1, chk2: ck2, arr: sim.arrangers[0].p, kol: kolP, ret: retP, adm: sim.admins[1].p };
   for (const [k, o] of Object.entries(sim.follow)) o.traverse(m => { m.userData.followKey = k; });
   sim.ready = true;
   renderSimPanel();
@@ -1964,7 +2009,7 @@ function updateFollow() {
 }
 
 const SIM_LINES = [
-  ['fk', '#f5b301', 'Forklift 1 · ruang atas'], ['fk2', '#d97706', 'Forklift 2 · ruang bawah'], ['op', '#dc2626', 'Operator hand pallet'], ['op2', '#7c3aed', 'Operator Lift Barang → Produksi'], ['pick', '#16a34a', 'Operator picking · replenish'], ['arr', '#ea580c', 'Pekerja Area Palet (2 orang)'],
+  ['fk', '#f5b301', 'Forklift 1 · ruang atas'], ['fk2', '#d97706', 'Forklift 2 · ruang bawah'], ['op', '#dc2626', 'Operator hand pallet'], ['op2', '#7c3aed', 'Operator Lift Barang → Produksi'], ['pick', '#16a34a', 'Operator picking · replenish'], ['pick2', '#0d9488', 'Operator picking → Lift → Produksi'], ['chk', '#9333ea', 'Cek stok High Rack J2A-08'], ['chk2', '#c026d3', 'Cek stok High Rack J2A-09'], ['arr', '#ea580c', 'Pekerja Area Palet (2 orang)'],
   ['kol', '#2563eb', 'Meja KOL / Affiliate'], ['ret', '#b91c1c', 'Meja Return'], ['adm', '#0284c7', 'Admin Inventory (3 orang)'],
 ];
 let simPanelCache = '';
@@ -1973,7 +2018,7 @@ function renderSimPanel() {
   const kolTxt = ['Cek pesanan di PC', 'Packing barang ke kardus', 'Tutup kardus & label kirim'][sim.kolStage || 0];
   const retTxt = ['Buka kardus paket retur', 'Unboxing & cek kondisi barang', 'Pisahkan barang hasil cek'][sim.retStage || 0];
   const txt = {
-    fk: say('fk'), fk2: say('fk2'), op: say('op'), op2: say('op2'), pick: say('pick'), arr: sim.playing ? 'Menyusun kardus di palet J2A-01' : 'Siap',
+    fk: say('fk'), fk2: say('fk2'), op: say('op'), op2: say('op2'), pick: say('pick'), pick2: say('pick2'), chk: say('chk'), chk2: say('chk2'), arr: sim.playing ? 'Menyusun kardus di palet J2A-01' : 'Siap',
     kol: sim.playing ? kolTxt : 'Siap', ret: sim.playing ? retTxt : 'Siap',
     adm: sim.playing ? 'Input putaway, transit & retur · update stok' : 'Siap',
   };
@@ -2018,8 +2063,14 @@ function updateSim(dt) {
       w.p.userData.arms.forEach(a => { a.rotation.z = c < 0.6 ? 0.6 + Math.sin(k * Math.PI) * 1.4 : 0.3; });
       w.p.rotation.y = c < 0.15 ? -0.6 : 0;
     }
+    // Pekerja cek stok: angkat scanner saat scan
+    for (const a of sim.actors) if (a.key === 'chk' || a.key === 'chk2') {
+      const arms = a.person.userData.arms;
+      arms[1].rotation.z = a.busy ? 1.5 + Math.sin(t * 2) * 0.25 : 0.2; arms[0].rotation.z = a.busy ? 0.9 : 0.5;
+      a.person.userData.beam.visible = a.busy && Math.sin(t * 20) > -0.2;
+    }
     // Operator picking: tangan bergerak saat ambil/taruh kardus
-    for (const a of sim.actors) if (a.key === 'pick') a.person.userData.arms.forEach((ar, i) => { ar.rotation.z = a.busy ? 1.4 + Math.sin(t * 6 + i * 2) * 0.5 : 0.9; });
+    for (const a of sim.actors) if (a.key === 'pick' || a.key === 'pick2') a.person.userData.arms.forEach((ar, i) => { ar.rotation.z = a.busy ? 1.4 + Math.sin(t * 6 + i * 2) * 0.5 : 0.9; });
     // Admin: mengetik, sesekali menoleh
     for (const a of sim.admins) {
       a.p.userData.arms.forEach((ar, i) => { ar.rotation.z = 1.25 + Math.sin(t * 15 + i * 1.7 + a.ph) * 0.08; });
