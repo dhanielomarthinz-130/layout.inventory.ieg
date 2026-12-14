@@ -2156,7 +2156,7 @@ function bindEvents() {
     simMin.textContent = on ? '+' : '–'; simMin.title = on ? 'Tampilkan' : 'Minimize';
     try { localStorage.setItem('inventoryLayout.simMin', on ? '1' : '0'); } catch {}
   };
-  setSimMin(localStorage.getItem('inventoryLayout.simMin') === '1');
+  setSimMin(localStorage.getItem('inventoryLayout.simMin') !== '0');             // default: minimize
   simMin.addEventListener('click', () => setSimMin(!simPanel.classList.contains('min')));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') stopFollow(); });
   let down = null;
