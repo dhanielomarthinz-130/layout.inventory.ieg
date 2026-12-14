@@ -25,7 +25,7 @@
   .viewnav{display:flex;gap:4px;padding:4px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px}
   .viewnav button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:8px 18px;border-radius:7px;font-weight:700;font-size:13px;color:#cbd5e1;cursor:pointer;transition:background .15s,color .15s;white-space:nowrap}
   .viewnav button:hover{background:rgba(255,255,255,.08);color:#fff}
-  .viewnav button.on{background:#fff;color:#111827}
+  .viewnav button.on,.viewnav button.on:hover{background:#fff;color:#111827}
   .viewnav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .actions{display:flex;gap:14px;align-items:center;justify-content:flex-end}
   .tools{display:flex;gap:6px}
@@ -614,7 +614,6 @@
           <span><i class="sw sw-pkg"></i>Paket (stack maks 1.8 m)</span>
           <span><i class="sw sw-lane"></i>Jalur Forklift &amp; Aisle</span>
           <span><i class="sw sw-ped"></i>Jalur Pejalan Kaki</span>
-          <span style="color:var(--muted);font-weight:500">Warna label kode = status keterisian</span>
         </div>
         <div class="ov follow" id="followBadge" hidden><span>Mengikuti: <b id="followName"></b></span><button id="followStop">✕ Berhenti</button></div>
         <div class="ov sim" id="simPanel"><div class="sim-head"><span class="sim-title">SIMULASI OPERASIONAL</span><button id="simMin" title="Minimize" aria-label="Minimize panel simulasi">–</button></div><div id="simLines"></div></div>
