@@ -99,7 +99,14 @@
   .ov.legend{top:12px;left:12px;display:flex;flex-direction:column;gap:5px}
   .ov.sim{top:12px;right:12px;width:300px;display:flex;flex-direction:column;gap:7px;padding:10px 12px}
   .sim-title{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:700}
-  .sl{display:flex;gap:8px;align-items:flex-start}
+  .ov.sim{pointer-events:auto}
+  .sl{display:flex;gap:8px;align-items:flex-start;cursor:pointer;border-radius:6px;padding:3px 5px;margin:0 -5px}
+  .sl:hover{background:#eff6ff}
+  .sl.on{background:#dbeafe;box-shadow:inset 0 0 0 1px #93c5fd}
+  .sl em{font-style:normal;margin-left:auto;font-size:9.5px;color:var(--accent);font-weight:700;white-space:nowrap}
+  .ov.follow{top:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;pointer-events:auto;background:#0f172a;color:#f8fafc;border:0;padding:6px 8px 6px 14px;border-radius:999px;font-size:12px}
+  .ov.follow[hidden]{display:none}
+  .ov.follow button{border:0;background:#334155;color:#fff;border-radius:999px;padding:4px 10px;font:inherit;font-size:11px;cursor:pointer}
   .sl i{width:9px;height:9px;border-radius:50%;margin-top:3px;flex-shrink:0}
   .sl b{display:block;font-size:11px;color:#0f172a}
   .sl span{display:block;font-size:10.5px;font-weight:500;color:#475569}
@@ -604,6 +611,7 @@
           <span><i class="sw sw-ped"></i>Jalur Pejalan Kaki</span>
           <span style="color:var(--muted);font-weight:500">Warna label kode = status keterisian</span>
         </div>
+        <div class="ov follow" id="followBadge" hidden><span>🎥 Mengikuti: <b id="followName"></b></span><button id="followStop">✕ Berhenti</button></div>
         <div class="ov sim"><div class="sim-title">SIMULASI OPERASIONAL</div><div id="simLines"></div></div>
         <div class="ov hint">Seret: putar 360° · Scroll: zoom · Klik kanan + seret: geser · Klik rak: detail</div>
       </div>
@@ -1287,6 +1295,7 @@ function loop() {
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
     updateSim(dt * sim.speed);
     if (tween) tween();
+    updateFollow();
     controls.update();
     renderer.render(scene, camera);
     updateReadout();
@@ -1438,8 +1447,7 @@ function buildStatic() {
 
   // perabot & peralatan
   for (const [x, z, w, d] of [[210, 38, 60, 22], [290, 38, 60, 22], [650, 38, 80, 26]]) box(x, z, w, d, 20, '#e2e8f0', 0.1);
-  box(498, 114, 142, 46, 24, '#f8fafc');                                             // meja admin
-  box(512, 124, 24, 6, 16, '#38bdf8', 24);
+  box(498, 134, 142, 26, 24, '#f8fafc');                                             // meja admin (admin berdiri di sisi utara)
   // lift barang: rangka shaft + dinding kaca + kereta lift, pintu menghadap utara (jalur)
   const LH = 110, liftPost = mat('#475569', { metalness: 0.3, roughness: 0.5 });
   for (const [px, pz] of [[290, 1244], [362, 1244], [290, 1316], [362, 1316]]) box(px, pz, 4, 4, LH, liftPost);
@@ -1573,6 +1581,7 @@ function fillRack(o) {
   const items = G.data[r.id];
   if (r.kind === 'pallet') {
     const pw = r.w - 4, pd = r.h - 4;
+    if (simReserved(r.id, 1, 0)) return;                                 // dikosongkan untuk simulasi
     const top = pallet(boxes, 0, 0, 0, pw, pd, M.pallet, true);         // palet selalu ada
     const q = items.reduce((s, it) => s + it.qty, 0);
     if (q <= 0) return;
@@ -1589,6 +1598,7 @@ function fillRack(o) {
     const n = Math.min(nl, Math.max(1, Math.round(q / capTier * nl)));
     const y0 = (lv - 1) * TIER_H + 8;
     for (let i = 0; i < n; i++) {
+      if (simReserved(r.id, lv, i)) continue;                         // slot diisi palet simulasi
       const c = -long / 2 + 4 + seg * (i + 0.5);
       const cx = r.axis === 'x' ? c : 0, cz = r.axis === 'x' ? 0 : c;
       const pw = r.axis === 'x' ? seg - 4 : depth - 8, pd = r.axis === 'x' ? depth - 8 : seg - 4;
@@ -1725,7 +1735,8 @@ function stepActor(a, dt) {
   a.moving = false;
   switch (st.type) {
     case 'say': a.say = st.text; return next();
-    case 'load': a.obj.load.visible = st.on; if (st.drop) st.drop.visible = true; return next();
+    case 'reset': st.show.forEach(o => { o.visible = true; }); st.hide.forEach(o => { o.visible = false; }); return next();
+    case 'load': a.obj.load.visible = st.on; if (st.drop) st.drop.visible = true; if (st.hide) st.hide.visible = false; return next();
     case 'wait': if (a.timer == null) a.timer = st.t; a.timer -= dt; if (a.timer <= 0) next(); return;
     case 'fork': { const d = st.h - a.obj.forkH, sp = 16 * dt; setFork(a.obj, Math.abs(d) <= sp ? st.h : a.obj.forkH + Math.sign(d) * sp); if (a.obj.forkH === st.h) next(); return; }
     case 'face': if (turnTo(g, st.yaw, dt) === 0) next(); return;
@@ -1747,95 +1758,212 @@ function walkAnim(person, t, on) {
 }
 
 function buildActors() {
-  // forklift aktif: inbound -> high rack -> area palet
-  const fk = makeForklift(); fk.g.position.set(94, 0, 70); fk.g.rotation.y = -Math.PI / 2; scene.add(fk.g);
-  const S = -Math.PI / 2;
-  const toInbound = [{ type: 'move', to: [90, 186] }, { type: 'move', to: [90, 135] }, { type: 'move', to: [94, 70] }, { type: 'face', yaw: S }];
-  sim.actors.push({ key: 'fk', obj: fk, speed: 55, i: 0, say: 'Siap di Staging Inbound', script: [
-    { type: 'say', text: 'Ambil palet di Staging Inbound' }, { type: 'wait', t: 0.6 }, { type: 'load', on: true }, { type: 'fork', h: 6 },
-    { type: 'say', text: 'Bawa palet inbound → High Rack J2A-07' },
-    { type: 'move', to: [90, 135] }, { type: 'move', to: [90, 186] }, { type: 'move', to: [636, 186] }, { type: 'move', to: [636, 438] },
-    { type: 'face', yaw: 0 }, { type: 'say', text: 'Simpan palet ke J2A-07-003 · tier 2' }, { type: 'fork', h: 38 },
-    { type: 'move', to: [668, 438], speed: 10 }, { type: 'fork', h: 35 }, { type: 'load', on: false },
-    { type: 'move', to: [636, 438], reverse: true, speed: 10 }, { type: 'fork', h: 6 },
-    { type: 'say', text: 'Kembali ke Staging Inbound' }, { type: 'move', to: [636, 186] }, ...toInbound, { type: 'fork', h: 2 },
-    { type: 'say', text: 'Ambil palet berikutnya di Staging Inbound' }, { type: 'wait', t: 0.6 }, { type: 'load', on: true }, { type: 'fork', h: 6 },
-    { type: 'say', text: 'Bawa palet → Area Palet Gudang Besar' },
-    { type: 'move', to: [90, 135] }, { type: 'move', to: [90, 186] }, { type: 'move', to: [308, 186] }, { type: 'move', to: [308, 596] },
-    { type: 'face', yaw: Math.PI }, { type: 'say', text: 'Taruh palet di J2A-02-009' },
-    { type: 'move', to: [290, 596], speed: 10 }, { type: 'fork', h: 2 }, { type: 'load', on: false },
-    { type: 'move', to: [308, 596], reverse: true, speed: 10 }, { type: 'fork', h: 6 },
-    { type: 'say', text: 'Kembali ke Staging Inbound' }, { type: 'move', to: [308, 186] }, ...toInbound, { type: 'fork', h: 2 }, { type: 'wait', t: 1 },
-  ] });
-  fk.load.visible = false;
+  const S = -Math.PI / 2, N = Math.PI / 2, W = Math.PI, E = 0;
+  // ---- palet produk di Staging Inbound & palet hasil antar (mengisi lokasi tujuan)
+  const palletAt = (x, y, z, vis = true) => { const g = new THREE.Group(); loadModel(g, 0, 0); g.position.set(x, y, z); g.visible = vis; scene.add(g); return g; };
+  const tierY = lv => (lv - 1) * TIER_H + 8;
+  const s1 = palletAt(85, 0, 55), s2 = palletAt(118, 0, 55), opPal = palletAt(55, 0, 40);
+  for (const [x, z] of [[85, 25], [118, 25], [30, 72]]) palletAt(x, 0, z);                // antrian palet berikutnya
+  const z07 = simSlot('J2A-07-003').z, z10 = simSlot('J2A-10-002').z, x09 = simSlot('J2A-09-004').x;
+  const d07 = palletAt(692, tierY(2), z07, false), d02 = palletAt(260, 0, 596.5, false);
+  const d10 = palletAt(692, tierY(3), z10, false), d09 = palletAt(x09, tierY(2), 866, false);
+  const dropped = palletAt(380, 0, 1012, false);
 
-  // operator hand pallet: inbound -> area transit
-  const op = makeJackOperator(); op.g.position.set(55, 0, 40); op.g.rotation.y = S; scene.add(op.g);
-  const dropped = new THREE.Group(); loadModel(dropped, 0, 0); dropped.position.set(380, 0, 1012); dropped.visible = false; scene.add(dropped);
+  // ---- Forklift 1 (ruang atas): staging inbound -> high rack J2A-07 -> area palet
+  const fk = makeForklift(); fk.g.position.set(90, 0, 135); fk.g.rotation.y = N; scene.add(fk.g); fk.load.visible = false;
+  const pickStaging = (sx, sz, obj) => [{ type: 'move', to: [sx, 122] }, { type: 'face', yaw: N }, { type: 'fork', h: 2 },
+    { type: 'move', to: [sx, sz + 30], speed: 10 }, { type: 'fork', h: 3 }, { type: 'load', on: true, hide: obj }, { type: 'fork', h: 6 },
+    { type: 'move', to: [sx, 122], reverse: true, speed: 10 }];
+  const putRack = (lane, ax, lv, id, obj) => [{ type: 'face', yaw: E }, { type: 'say', text: `Naikkan palet ke ${id} · tier ${lv}` }, { type: 'fork', h: tierY(lv) + 3 },
+    { type: 'move', to: [ax, lane], speed: 10 }, { type: 'fork', h: tierY(lv) - 1.6 }, { type: 'load', on: false, drop: obj },
+    { type: 'say', text: `Lokasi ${id} terisi palet` }, { type: 'move', to: [ax - 24, lane], reverse: true, speed: 10 }, { type: 'fork', h: 6 }];
+  sim.actors.push({ key: 'fk', obj: fk, speed: 55, i: 0, say: 'Siap di Staging Inbound', script: [
+    { type: 'reset', show: [s1, s2], hide: [d07, d02] },
+    { type: 'say', text: 'Ambil palet produk di Staging Inbound' }, ...pickStaging(85, 55, s1),
+    { type: 'say', text: 'Bawa palet inbound → High Rack J2A-07' },
+    { type: 'move', to: [90, 186] }, { type: 'move', to: [636, 186] }, { type: 'move', to: [636, z07] }, ...putRack(z07, 660, 2, 'J2A-07-003', d07),
+    { type: 'say', text: 'Kembali ke Staging Inbound' }, { type: 'move', to: [636, 186] }, { type: 'move', to: [118, 186] },
+    { type: 'say', text: 'Ambil palet produk berikutnya' }, ...pickStaging(118, 55, s2),
+    { type: 'say', text: 'Bawa palet → Area Palet Gudang Besar' },
+    { type: 'move', to: [118, 186] }, { type: 'move', to: [308, 186] }, { type: 'move', to: [308, 596.5] },
+    { type: 'face', yaw: W }, { type: 'say', text: 'Taruh palet di J2A-02-009' }, { type: 'fork', h: 4 },
+    { type: 'move', to: [290, 596.5], speed: 10 }, { type: 'fork', h: 2 }, { type: 'load', on: false, drop: d02 },
+    { type: 'say', text: 'Lokasi J2A-02-009 terisi palet' }, { type: 'move', to: [308, 596.5], reverse: true, speed: 10 }, { type: 'fork', h: 6 },
+    { type: 'say', text: 'Kembali ke Staging Inbound' }, { type: 'move', to: [308, 186] }, { type: 'move', to: [90, 186] }, { type: 'move', to: [90, 135] },
+    { type: 'face', yaw: N }, { type: 'wait', t: 1.5 },
+  ] });
+
+  // ---- Forklift 2 (ruang bawah): area transit -> high rack Return J2A-10 & KOL J2A-09
+  const fk2 = makeForklift(); fk2.load.visible = false; fk2.g.position.set(634, 0, 1120); fk2.g.rotation.y = W; scene.add(fk2.g);
+  const p1 = palletAt(590, 0, 1120), p2 = palletAt(590, 0, 1148);
+  const takeTransit = (pz, obj) => [{ type: 'say', text: 'Ambil palet dari Area Transit' }, { type: 'move', to: [634, pz] }, { type: 'face', yaw: W }, { type: 'fork', h: 2 },
+    { type: 'move', to: [620, pz], speed: 10 }, { type: 'fork', h: 3 }, { type: 'load', on: true, hide: obj }, { type: 'fork', h: 6 },
+    { type: 'move', to: [634, pz], reverse: true, speed: 10 }];
+  sim.actors.push({ key: 'fk2', obj: fk2, speed: 50, i: 0, say: 'Siap di Area Transit', script: [
+    { type: 'reset', show: [p1, p2], hide: [d10, d09] },
+    ...takeTransit(1120, p1),
+    { type: 'say', text: 'Bawa palet retur → High Rack Return J2A-10' }, { type: 'move', to: [636, z10] }, ...putRack(z10, 660, 3, 'J2A-10-002', d10),
+    ...takeTransit(1148, p2),
+    { type: 'say', text: 'Bawa palet → High Rack KOL / Affiliate J2A-09' },
+    { type: 'move', to: [634, 916] }, { type: 'move', to: [x09, 916] }, { type: 'face', yaw: N },
+    { type: 'say', text: 'Naikkan palet ke J2A-09-004 · tier 2' }, { type: 'fork', h: tierY(2) + 3 },
+    { type: 'move', to: [x09, 896], speed: 10 }, { type: 'fork', h: tierY(2) - 1.6 }, { type: 'load', on: false, drop: d09 },
+    { type: 'say', text: 'Lokasi J2A-09-004 terisi palet' }, { type: 'move', to: [x09, 916], reverse: true, speed: 10 }, { type: 'fork', h: 6 },
+    { type: 'say', text: 'Kembali ke Area Transit' }, { type: 'move', to: [634, 916] }, { type: 'move', to: [634, 1120] }, { type: 'wait', t: 1.5 },
+  ] });
+
+  // ---- Operator hand pallet: staging inbound -> area transit
+  const op = makeJackOperator(); op.g.position.set(55, 0, 40); op.g.rotation.y = S; scene.add(op.g); op.load.visible = false;
   sim.actors.push({ key: 'op', obj: op, speed: 28, i: 0, say: 'Siap di Staging Inbound', person: op.person, script: [
-    { type: 'load', on: true }, { type: 'say', text: 'Tarik palet inbound dengan hand pallet → Area Transit' },
+    { type: 'reset', show: [opPal], hide: [dropped] }, { type: 'say', text: 'Pompa hand pallet, angkat palet produk di Staging Inbound' }, { type: 'wait', t: 1 },
+    { type: 'load', on: true, hide: opPal }, { type: 'say', text: 'Tarik palet inbound dengan hand pallet → Area Transit' },
     { type: 'move', to: [62, 140] }, { type: 'move', to: [62, 922] }, { type: 'move', to: [380, 922] }, { type: 'move', to: [380, 985] },
-    { type: 'say', text: 'Turunkan palet di Area Transit' }, { type: 'wait', t: 1 }, { type: 'load', on: false, drop: dropped }, { type: 'wait', t: 0.6 },
-    { type: 'say', text: 'Kembali ke Staging Inbound' },
+    { type: 'say', text: 'Turunkan palet di Area Transit' }, { type: 'wait', t: 1 }, { type: 'load', on: false, drop: dropped },
+    { type: 'say', text: 'Area Transit terisi palet · kembali ke Staging Inbound' }, { type: 'wait', t: 0.6 },
     { type: 'move', to: [380, 922] }, { type: 'move', to: [62, 922] }, { type: 'move', to: [62, 140] }, { type: 'move', to: [55, 40] },
     { type: 'face', yaw: S }, { type: 'wait', t: 1 },
   ] });
 
-  // forklift parkir di ruang bawah
-  const parked = makeForklift(); parked.load.visible = false; parked.g.position.set(100, 0, 1090); parked.g.rotation.y = Math.PI / 2; scene.add(parked.g);
+  const screen = (x, y, z, w, h, rotY, color = '#38bdf8') => {
+    const m = new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: color, emissiveIntensity: 0.6 });
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); s.position.set(x, y, z); s.rotation.y = rotY; scene.add(s); return m;
+  };
+  const carton = (x, y, z, s = 1) => { const b = new THREE.Mesh(GEO, pkgMat()); b.scale.set(9 * s, 7 * s, 9 * s); b.position.set(x, y, z); b.castShadow = true; scene.add(b); return b; };
+  const TOP = 26;   // tinggi meja sortir
 
-  // pekerja meja KOL & Return, admin inventory
-  const N = Math.PI / 2;
-  for (const [x, vest, key] of [[437, '#2563eb', 'kol'], [539, '#dc2626', 'ret']]) {
-    const p = makePerson({ vest, helmet: '#e5e7eb' }); p.position.set(x, 0, 1314); p.rotation.y = N; scene.add(p);
-    const pk = new THREE.Mesh(GEO, pkgMat()); pk.scale.set(9, 7, 9); pk.castShadow = true; scene.add(pk);
-    for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(GEO, pkgMat()); b.scale.set(9, 7, 9); b.position.set(x + 34, 3.5 + i * 7.2, 1280); b.castShadow = true; scene.add(b); }
-    sim.workers.push({ key, p, pk, x });
+  // ---- Meja KOL: packing pesanan dengan PC
+  const kolP = makePerson({ vest: '#2563eb', helmet: '#e5e7eb' }); kolP.position.set(448, 0, 1314); kolP.rotation.y = N; scene.add(kolP);
+  box(398, 1266, 26, 3, 16, '#1e293b', TOP + 2); box(408, 1269, 6, 6, 2, '#1e293b', TOP);                  // monitor PC
+  const kolScr = screen(411, TOP + 10, 1269.1, 23, 13, 0, '#22d3ee');
+  box(400, 1278, 22, 7, 1, '#334155', TOP); box(425, 1279, 5, 6, 1, '#334155', TOP);                      // keyboard & mouse
+  box(372, 1270, 14, 20, 30, '#1f2937');                                                                  // CPU di samping meja
+  box(446, 1268, 16, 14, 8, pkgMat(), TOP);                                                                // kardus kirim (terbuka)
+  const kolItem = carton(468, TOP + 4, 1282, 0.5);                                                         // barang dimasukkan ke kardus
+  for (let i = 0; i < 3; i++) carton(474, 3.5 + i * 7.2, 1236 + 0, 1);                                    // tumpukan paket siap kirim
+  const kolDone = carton(470, TOP + 3.5, 1290, 1); kolDone.visible = false;
+  sim.kol = { p: kolP, scr: kolScr, item: kolItem, done: kolDone };
+
+  // ---- Meja Return: unboxing paket retur
+  const retP = makePerson({ vest: '#dc2626', helmet: '#e5e7eb' }); retP.position.set(539, 0, 1314); retP.rotation.y = N; scene.add(retP);
+  const rb = new THREE.Group(); rb.position.set(530, TOP, 1278); scene.add(rb);                           // kardus retur yang dibuka
+  const brown = M('carton', '#b98449');
+  cbox(rb, 0, 0.5, 0, 18, 1, 16, brown);
+  for (const [x, z, sx, sz] of [[-8.5, 0, 1, 16], [8.5, 0, 1, 16], [0, -7.5, 18, 1], [0, 7.5, 18, 1]]) cbox(rb, x, 5, z, sx, 10, sz, brown);
+  const flaps = [];
+  for (const s of [-1, 1]) {
+    const hinge = new THREE.Group(); hinge.position.set(0, 10, s * 8); rb.add(hinge);
+    cbox(hinge, 0, 0, -s * 4, 18, 0.6, 8, M('flap', '#c8955a'));
+    flaps.push({ hinge, s });
   }
-  // admin berdiri di belakang meja (sisi utara), menghadap monitor & jalur
-  const admin = makePerson({ vest: '#0ea5e9', helmet: '#0ea5e9' }); admin.position.set(530, 0, 124); admin.rotation.y = -N; scene.add(admin);
-  admin.userData.arms.forEach(a => { a.rotation.z = 1.25; });
-  box(516, 140, 28, 3, 18, '#1e293b', 24); box(527, 136, 6, 6, 4, '#1e293b', 24);
-  const screenMat = new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: '#38bdf8', emissiveIntensity: 0.6 });
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(25, 15), screenMat); scr.position.set(530, 33, 139.9); scr.rotation.y = Math.PI; scene.add(scr);
-  sim.admin = { p: admin, screenMat };
+  const retItem = new THREE.Mesh(GEO, M('retItem', '#f472b6')); retItem.scale.set(6, 5, 5); retItem.castShadow = true; rb.add(retItem);
+  box(556, 1266, 22, 26, 1, '#e2e8f0', TOP);                                                               // alas barang hasil cek
+  for (const [x, z, c] of [[560, 1270, '#f472b6'], [568, 1272, '#a3e635'], [562, 1282, '#fbbf24']]) box(x, z, 6, 5, 5, c, TOP + 1);
+  for (let i = 0; i < 3; i++) carton(586 + 0, 3.5 + i * 7.2, 1236, 1);                                    // tumpukan paket retur masuk
+  sim.ret = { p: retP, flaps, item: retItem };
+
+  // ---- Admin Inventory: 3 orang di meja admin, masing-masing dengan PC
+  sim.admins = [];
+  const vests = ['#0ea5e9', '#0284c7', '#38bdf8'];
+  [516, 562, 608].forEach((x, i) => {
+    const a = makePerson({ vest: vests[i], helmet: vests[i] }); a.position.set(x, 0, 124); a.rotation.y = S; scene.add(a);
+    box(x - 13, 140, 26, 3, 16, '#1e293b', 24); box(x - 3, 136, 6, 6, 2, '#1e293b', 24);
+    box(x - 10, 128, 20, 6, 1, '#334155', 24);
+    const m = screen(x, 32, 139.9, 23, 13, Math.PI, i === 1 ? '#a78bfa' : '#38bdf8');
+    sim.admins.push({ p: a, m, ph: i * 1.3 });
+  });
+  sim.follow = { fk: fk.g, fk2: fk2.g, op: op.g, kol: kolP, ret: retP, adm: sim.admins[1].p };
+  for (const [k, o] of Object.entries(sim.follow)) o.traverse(m => { m.userData.followKey = k; });
   sim.ready = true;
   renderSimPanel();
 }
+let followV;
+function followPos(key) { followV = followV || new THREE.Vector3(); sim.follow[key].getWorldPosition(followV); followV.y = 22; return followV.clone(); }
+function startFollow(key) {
+  sim.followKey = key;
+  if (!sim.playing) document.getElementById('btnPlay').click();
+  const t = followPos(key), dir = camera.position.clone().sub(controls.target).normalize();
+  if (dir.y < 0.35) { dir.y = 0.55; dir.normalize(); }
+  flyTo(t, t.clone().add(dir.multiplyScalar(key === 'adm' || key === 'kol' || key === 'ret' ? 120 : 170)));
+  document.getElementById('followName').textContent = SIM_LINES.find(l => l[0] === key)[2];
+  document.getElementById('followBadge').hidden = false;
+  simPanelCache = '';
+}
+function stopFollow() {
+  if (!sim.followKey) return;
+  sim.followKey = null; document.getElementById('followBadge').hidden = true; simPanelCache = '';
+}
+function updateFollow() {
+  if (!sim.followKey || tween) return;
+  const d = followPos(sim.followKey).sub(controls.target);
+  controls.target.add(d); camera.position.add(d);
+}
 
 const SIM_LINES = [
-  ['fk', '#f5b301', 'Forklift'], ['op', '#dc2626', 'Operator hand pallet'],
-  ['kol', '#2563eb', 'Meja KOL / Affiliate'], ['ret', '#b91c1c', 'Meja Return'], ['adm', '#0284c7', 'Admin Inventory'],
+  ['fk', '#f5b301', 'Forklift 1 · ruang atas'], ['fk2', '#d97706', 'Forklift 2 · ruang bawah'], ['op', '#dc2626', 'Operator hand pallet'],
+  ['kol', '#2563eb', 'Meja KOL / Affiliate'], ['ret', '#b91c1c', 'Meja Return'], ['adm', '#0284c7', 'Admin Inventory (3 orang)'],
 ];
 let simPanelCache = '';
 function renderSimPanel() {
+  const say = k => sim.actors.find(a => a.key === k)?.say;
+  const kolTxt = ['Cek pesanan di PC', 'Packing barang ke kardus', 'Tutup kardus & label kirim'][sim.kolStage || 0];
+  const retTxt = ['Buka kardus paket retur', 'Unboxing & cek kondisi barang', 'Pisahkan barang hasil cek'][sim.retStage || 0];
   const txt = {
-    fk: sim.actors.find(a => a.key === 'fk')?.say, op: sim.actors.find(a => a.key === 'op')?.say,
-    kol: sim.playing ? 'Sortir & packing pesanan KOL / affiliate' : 'Siap', ret: sim.playing ? 'Cek kondisi & sortir barang retur' : 'Siap',
-    adm: sim.playing ? 'Input & update data stok (putaway, transit, retur)' : 'Siap',
+    fk: say('fk'), fk2: say('fk2'), op: say('op'),
+    kol: sim.playing ? kolTxt : 'Siap', ret: sim.playing ? retTxt : 'Siap',
+    adm: sim.playing ? 'Input putaway, transit & retur · update stok' : 'Siap',
   };
-  const html = SIM_LINES.map(([k, c, n]) => `<div class="sl"><i style="background:${c}"></i><div><b>${n}</b><span>${txt[k] || ''}</span></div></div>`).join('') +
-    (sim.playing ? '' : `<div class="sl-hint">Tekan ▶ Play Simulasi untuk menjalankan alur kerja</div>`);
+  const html = SIM_LINES.map(([k, c, n]) => `<div class="sl${sim.followKey === k ? ' on' : ''}" data-follow="${k}" title="Klik untuk mengikuti dengan kamera"><i style="background:${c}"></i><div><b>${n}</b><span>${txt[k] || ''}</span></div><em>${sim.followKey === k ? '● LIVE' : '🎥'}</em></div>`).join('') +
+    (sim.playing ? '' : `<div class="sl-hint">Tekan ▶ Play Simulasi · klik nama / model untuk mengikuti kamera</div>`);
   if (html !== simPanelCache) { document.getElementById('simLines').innerHTML = html; simPanelCache = html; }
 }
 function updateSim(dt) {
   if (!sim.ready) return;
   if (sim.playing) {
     sim.t += dt;
+    const t = sim.t;
     for (const a of sim.actors) {
       stepActor(a, dt);
-      if (a.person) walkAnim(a.person, sim.t, a.moving);
+      if (a.person) walkAnim(a.person, t, a.moving);
     }
-    for (const w of sim.workers) {                                    // ambil paket -> taruh -> ulang
-      const ph = (sim.t * 0.45 + (w.key === 'ret' ? 0.5 : 0)) % 1, k = ph < 0.5 ? ph * 2 : 2 - ph * 2;
-      w.pk.position.set(w.x - 22 + 44 * k, 30 + Math.sin(k * Math.PI) * 9, 1282);
-      w.p.userData.arms.forEach((a, i) => { a.rotation.z = 1.1 + Math.sin(sim.t * 3 + i) * 0.35; });
-      w.p.position.y = Math.abs(Math.sin(sim.t * 1.5)) * 0.6;
+    // KOL: lihat PC -> masukkan barang ke kardus -> kardus tertutup siap kirim (siklus 6 dtk)
+    { const k = sim.kol, c = (t % 6) / 6; sim.kolStage = c < 0.3 ? 0 : c < 0.75 ? 1 : 2;
+      const arms = k.p.userData.arms;
+      if (sim.kolStage === 0) { arms.forEach((a, i) => { a.rotation.z = 1.2 + Math.sin(t * 16 + i * 1.7) * 0.07; }); k.p.rotation.y = Math.PI / 2 + 0.35; }
+      else { arms.forEach((a, i) => { a.rotation.z = 1.05 + Math.sin(t * 4 + i) * 0.3; }); k.p.rotation.y = Math.PI / 2; }
+      const m = sim.kolStage === 1 ? (c - 0.3) / 0.45 : 0;
+      k.item.visible = sim.kolStage === 1;
+      k.item.position.set(470 - 16 * m, TOP_SORT + 4 + Math.sin(m * Math.PI) * 8 - (m > 0.85 ? (m - 0.85) * 40 : 0), 1284 - 10 * m);
+      k.done.visible = sim.kolStage === 2;
+      k.scr.emissiveIntensity = 0.5 + Math.sin(t * 3) * 0.15; }
+    // Return: buka tutup kardus -> angkat barang keluar -> cek (siklus 7 dtk)
+    { const r = sim.ret, c = (t % 7) / 7; sim.retStage = c < 0.3 ? 0 : c < 0.75 ? 1 : 2;
+      const open = sim.retStage === 0 ? c / 0.3 : sim.retStage === 1 ? 1 : 1 - (c - 0.75) / 0.25;
+      r.flaps.forEach(f => { f.hinge.rotation.x = f.s * open * 2.2; });
+      const lift = sim.retStage === 1 ? (c - 0.3) / 0.45 : 0;
+      r.item.position.set(lift * 22, 4 + Math.sin(Math.min(1, lift * 1.4) * Math.PI / 2) * 12 - (lift > 0.8 ? (lift - 0.8) * 50 : 0), lift * -4);
+      r.item.visible = sim.retStage < 2;
+      r.item.rotation.y = lift * 2;
+      r.p.userData.arms.forEach((a, i) => { a.rotation.z = 1.0 + Math.sin(t * 5 + i * 2) * 0.35; });
+      r.p.position.y = Math.abs(Math.sin(t * 1.5)) * 0.5; }
+    // Admin: mengetik, sesekali menoleh
+    for (const a of sim.admins) {
+      a.p.userData.arms.forEach((ar, i) => { ar.rotation.z = 1.25 + Math.sin(t * 15 + i * 1.7 + a.ph) * 0.08; });
+      a.p.rotation.y = -Math.PI / 2 + Math.sin(t * 0.6 + a.ph) * 0.18;
+      a.m.emissiveIntensity = 0.5 + Math.sin(t * 2.2 + a.ph) * 0.15;
     }
-    sim.admin.p.userData.arms.forEach((a, i) => { a.rotation.z = 1.25 + Math.sin(sim.t * 16 + i * 1.7) * 0.08; });
-    sim.admin.screenMat.emissiveIntensity = 0.5 + Math.sin(sim.t * 2.2) * 0.15;
   }
   renderSimPanel();
+}
+const TOP_SORT = 26;
+// slot yang diisi oleh simulasi (dikosongkan dulu di rak agar palet antaran terlihat)
+function simReserved(id, lv, slot) {
+  const R = { 'J2A-07-003': [2, 0], 'J2A-10-002': [3, 1], 'J2A-09-004': [2, 1], 'J2A-02-009': [1, 0] }[id];
+  return !!R && R[0] === lv && R[1] === slot;
+}
+function simSlot(id) {
+  const r = G.RACK_BY_ID[id], slot = { 'J2A-07-003': 0, 'J2A-10-002': 1, 'J2A-09-004': 1 }[id];
+  const long = r.axis === 'x' ? r.w : r.h, c = -long / 2 + 4 + (long - 8) / 2 * (slot + 0.5);
+  return r.axis === 'x' ? { x: r.x + r.w / 2 + c, z: r.y + r.h / 2 } : { x: r.x + r.w / 2, z: r.y + r.h / 2 + c };
 }
 function rowTags3D() {                              // label row di depan masing-masing row
   const front = {};
@@ -1858,6 +1986,21 @@ function bindEvents() {
     const hit = ray.intersectObjects(hitboxes, false)[0];
     return hit ? hit.object.userData.rackId : null;
   };
+  const followTargets = () => Object.values(sim.follow || {});
+  const pickFollow = e => {
+    if (!sim.ready) return null;
+    const rc = el.getBoundingClientRect();
+    ptr.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects(followTargets(), true)[0];
+    return hit ? hit.object.userData.followKey : null;
+  };
+  document.getElementById('simLines').addEventListener('click', e => {
+    const l = e.target.closest('[data-follow]'); if (!l) return;
+    sim.followKey === l.dataset.follow ? stopFollow() : startFollow(l.dataset.follow);
+  });
+  document.getElementById('followStop').addEventListener('click', stopFollow);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') stopFollow(); });
   let down = null;
   el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; stopAuto(); });
   el.addEventListener('pointerup', e => {
@@ -1865,6 +2008,8 @@ function bindEvents() {
     const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]);
     down = null;
     if (moved > 5) return;
+    const f = pickFollow(e);
+    if (f) { startFollow(f); return; }
     const id = pick(e);
     if (id) G.select(id === G.selected ? null : id);
   });
@@ -1875,8 +2020,8 @@ function bindEvents() {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      const id = pick(e);
-      el.style.cursor = id ? 'pointer' : '';
+      const id = pick(e), f = pickFollow(e);
+      el.style.cursor = id || f ? 'pointer' : '';
       G.showTip(id, e.clientX, e.clientY);
     });
   });
@@ -1884,7 +2029,7 @@ function bindEvents() {
 
   document.getElementById('presetBtns').addEventListener('click', e => {
     const b = e.target.closest('[data-preset]'); if (!b) return;
-    stopAuto(); applyPreset(b.dataset.preset);
+    stopAuto(); stopFollow(); applyPreset(b.dataset.preset);
   });
   const btnLabels = document.getElementById('btnLabels');
   btnLabels.addEventListener('click', () => {
